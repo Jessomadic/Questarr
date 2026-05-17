@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import request from "supertest";
 import express from "express";
+import jwt from "jsonwebtoken";
 
 // Use vi.hoisted to create the mock object before hoisting occurs
 const { mockConfig } = vi.hoisted(() => {
@@ -45,6 +46,7 @@ vi.mock("../db.js", () => ({
 vi.mock("../storage.js", () => ({
   storage: {
     countUsers: vi.fn().mockResolvedValue(0),
+    getUser: vi.fn().mockResolvedValue({ id: "user-1", username: "testuser" }),
     getSystemConfig: vi.fn().mockResolvedValue(null),
   },
 }));
@@ -148,21 +150,27 @@ describe("Credential Exposure Prevention", () => {
     return app;
   };
 
-  it("should not expose IGDB clientId in the unauthenticated /api/config response", async () => {
+  const authToken = () =>
+    jwt.sign({ id: "user-1", username: "testuser" }, mockConfig.auth.jwtSecret);
+
+  it("should reject unauthenticated /api/config requests before exposing credential state", async () => {
     const app = await createApp();
     const response = await request(app).get("/api/config");
+
+    expect(response.status).toBe(401);
+    expect(response.body).not.toHaveProperty("igdb.clientId");
+    expect(response.body).not.toHaveProperty("igdb.clientSecret");
+  });
+
+  it("should not expose IGDB clientId or clientSecret in the authenticated /api/config response", async () => {
+    const app = await createApp();
+    const response = await request(app)
+      .get("/api/config")
+      .set("Authorization", `Bearer ${authToken()}`);
 
     expect(response.status).toBe(200);
     expect(response.body).not.toHaveProperty("igdb.clientId");
-    // The public endpoint should only return whether IGDB is configured
-    expect(response.body.igdb).toHaveProperty("configured");
-  });
-
-  it("should not expose IGDB clientSecret in the unauthenticated /api/config response", async () => {
-    const app = await createApp();
-    const response = await request(app).get("/api/config");
-
-    expect(response.status).toBe(200);
     expect(response.body).not.toHaveProperty("igdb.clientSecret");
+    expect(response.body.igdb).toHaveProperty("configured");
   });
 });

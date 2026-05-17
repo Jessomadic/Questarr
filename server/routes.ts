@@ -1,4 +1,4 @@
-import type { Express, Request, Response } from "express";
+import type { Express, NextFunction, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage.js";
 import { igdbClient } from "./igdb.js";
@@ -120,6 +120,53 @@ const updateRequestSchema = z.object({
   channel: z.enum(["stable", "prerelease"]).optional(),
   tagName: z.string().trim().min(1).max(128).optional(),
 });
+
+const PUBLIC_API_ROUTES = new Set([
+  "GET /auth/status",
+  "POST /auth/setup",
+  "POST /auth/login",
+  "GET /health",
+  "GET /version",
+  "GET /ready",
+]);
+
+function isPublicApiRequest(req: Request): boolean {
+  if (req.method === "OPTIONS") return true;
+  return PUBLIC_API_ROUTES.has(`${req.method.toUpperCase()} ${req.path}`);
+}
+
+function requireAuthenticationForApi(req: Request, res: Response, next: NextFunction) {
+  if (isPublicApiRequest(req)) {
+    next();
+    return;
+  }
+
+  authenticateToken(req, res, next);
+}
+
+async function getPublicSetupStatus() {
+  let igdbConfigured = appConfig.igdb.isConfigured;
+  let igdbSource: "env" | "database" | undefined = igdbConfigured ? "env" : undefined;
+
+  try {
+    const dbClientId = await storage.getSystemConfig("igdb.clientId");
+    const dbClientSecret = await storage.getSystemConfig("igdb.clientSecret");
+
+    if (dbClientId && dbClientSecret) {
+      igdbConfigured = true;
+      igdbSource = "database";
+    }
+  } catch (error) {
+    routesLogger.warn({ error }, "Failed to read IGDB setup status");
+  }
+
+  return {
+    igdb: {
+      configured: igdbConfigured,
+      source: igdbSource,
+    },
+  };
+}
 
 // ⚡ Bolt: Simple in-memory cache implementation to avoid external dependencies
 // Caches storage info for 30 seconds to prevent spamming downloaders
@@ -521,6 +568,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
     })
   );
+
+  app.use("/api", requireAuthenticationForApi);
+
   // Use Steam Routes
   app.use(steamRoutes);
   // Use PCGamingWiki Routes
@@ -530,7 +580,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/auth/status", async (_req, res) => {
     try {
       const userCount = await storage.countUsers();
-      res.json({ hasUsers: userCount > 0 });
+      const publicSetupStatus = await getPublicSetupStatus();
+      res.json({ hasUsers: userCount > 0, ...publicSetupStatus });
     } catch (error) {
       routesLogger.error({ error }, "Failed to check setup status");
       res.status(500).json({ error: "Failed to check setup status" });
@@ -1435,16 +1486,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       routesLogger.error({ error }, "error fetching config");
       res.status(500).json({ error: "Failed to fetch configuration" });
     }
-  });
-
-  // Protect all API routes from here
-  app.use("/api", (req, res, next) => {
-    // Skip authentication for specific public endpoints that were already defined or need to be excluded
-    // Note: Auth routes are defined before this middleware, so they are already skipped.
-    // We explicitly skip health check if it matched /api/health (it was defined before, so express handles it first? Yes.)
-
-    // Just applying authenticateToken middleware
-    authenticateToken(req, res, next);
   });
 
   // Sync indexers from Prowlarr

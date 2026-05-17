@@ -102,6 +102,11 @@ export async function optionalAuthenticateToken(req: Request, _res: Response, ne
 }
 
 export async function authenticateToken(req: Request, res: Response, next: NextFunction) {
+  if (req.user) {
+    next();
+    return;
+  }
+
   const authHeader = req.headers["authorization"];
   const token = authHeader && authHeader.split(" ")[1];
 
