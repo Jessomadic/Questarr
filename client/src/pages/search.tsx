@@ -5,7 +5,7 @@ import { queryClient } from "@/lib/queryClient";
 import { formatBytes, formatAge, isUsenetItem, getDownloadTypeColor } from "@/lib/downloads-utils";
 import { cleanReleaseName } from "@shared/title-utils";
 import type { ReleaseDecision } from "@shared/release-profiles";
-import { Search, Download, Newspaper } from "lucide-react";
+import { Search, Download, Newspaper, Radiation } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -400,6 +400,31 @@ export default function SearchPage() {
                         <div className="font-medium truncate flex-1" title={download.title}>
                           {download.title}
                         </div>
+                        {download.releaseDecision?.xrelNukeReason && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Badge
+                                variant="destructive"
+                                className="h-5 gap-1 px-1.5 text-[10px] uppercase"
+                                aria-label={`xREL nuked: ${download.releaseDecision.xrelNukeReason}`}
+                              >
+                                <Radiation className="h-3 w-3" />
+                                Nuke
+                              </Badge>
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-xs">
+                              <div className="space-y-1">
+                                <div className="font-semibold">xREL nuke</div>
+                                <div>Reason: {download.releaseDecision.xrelNukeReason}</div>
+                                {download.releaseDecision.xrelCandidateRelease && (
+                                  <div className="text-muted-foreground">
+                                    Matched: {download.releaseDecision.xrelCandidateRelease}
+                                  </div>
+                                )}
+                              </div>
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
                         <div className="text-[10px] text-muted-foreground/70 bg-muted px-1.5 py-0.5 rounded uppercase font-bold">
                           {cleanReleaseName(download.title)}
                         </div>

@@ -57,6 +57,7 @@ import {
   Activity,
   Ban,
   Info,
+  Radiation,
 } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
@@ -1162,6 +1163,40 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                                             {download.title}
                                           </h4>
 
+                                          {download.releaseDecision?.xrelNukeReason && (
+                                            <Tooltip>
+                                              <TooltipTrigger asChild>
+                                                <Badge
+                                                  variant="destructive"
+                                                  className="h-5 gap-1 px-1.5 text-[10px] uppercase tracking-tighter"
+                                                  aria-label={`xREL nuked: ${download.releaseDecision.xrelNukeReason}`}
+                                                >
+                                                  <Radiation className="h-3 w-3" />
+                                                  Nuke
+                                                </Badge>
+                                              </TooltipTrigger>
+                                              <TooltipContent className="max-w-xs">
+                                                <div className="space-y-1">
+                                                  <div className="font-semibold">xREL nuke</div>
+                                                  <div>
+                                                    Reason:{" "}
+                                                    {download.releaseDecision.xrelNukeReason}
+                                                  </div>
+                                                  {download.releaseDecision
+                                                    .xrelCandidateRelease && (
+                                                    <div className="text-muted-foreground">
+                                                      Matched:{" "}
+                                                      {
+                                                        download.releaseDecision
+                                                          .xrelCandidateRelease
+                                                      }
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              </TooltipContent>
+                                            </Tooltip>
+                                          )}
+
                                           {isNew && (
                                             <Badge
                                               variant="default"
@@ -1327,6 +1362,23 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                                                     <div>
                                                       xREL:{" "}
                                                       {download.releaseDecision.xrelMatchedRelease}
+                                                    </div>
+                                                  )}
+                                                  {download.releaseDecision.xrelCandidateRelease &&
+                                                    !download.releaseDecision
+                                                      .xrelMatchedRelease && (
+                                                      <div>
+                                                        xREL candidate:{" "}
+                                                        {
+                                                          download.releaseDecision
+                                                            .xrelCandidateRelease
+                                                        }
+                                                      </div>
+                                                    )}
+                                                  {download.releaseDecision.xrelNukeReason && (
+                                                    <div>
+                                                      xREL nuke:{" "}
+                                                      {download.releaseDecision.xrelNukeReason}
                                                     </div>
                                                   )}
                                                   {download.releaseDecision.rejectionReasons

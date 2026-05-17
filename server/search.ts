@@ -14,6 +14,7 @@ import {
   type CustomFormat,
   type ReleaseDecision,
   type ReleaseProfile,
+  type XrelReleaseMatchInfo,
 } from "../shared/release-profiles.js";
 import type { Indexer } from "../shared/schema.js";
 
@@ -89,6 +90,7 @@ export interface AggregatedSearchOptions {
   expectedSize?: number;
   xrelTrustedReleaseTitles?: string[];
   xrelSearchReleaseTitles?: string[];
+  xrelReleaseMatches?: XrelReleaseMatchInfo[];
 }
 
 export interface AggregatedSearchResults {
@@ -644,6 +646,7 @@ export async function searchAllIndexers(
         group: item.group,
         expectedSize: options.expectedSize,
         xrelTrustedReleaseTitles: options.xrelTrustedReleaseTitles,
+        xrelReleaseMatches: options.xrelReleaseMatches,
         preferredPlatform:
           options.releaseProfile?.preferredPlatform ?? DEFAULT_RELEASE_PROFILE.preferredPlatform,
       },

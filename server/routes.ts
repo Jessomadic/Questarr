@@ -181,7 +181,12 @@ const xrelScoringCache = new Map<
   string,
   {
     expiresAt: number;
-    value: Promise<{ trustedTitles: string[]; searchTitles: string[]; error?: string }>;
+    value: Promise<{
+      trustedTitles: string[];
+      searchTitles: string[];
+      releaseMatches: Array<{ title: string; trusted: boolean; nukeReason?: string }>;
+      error?: string;
+    }>;
   }
 >();
 
@@ -215,34 +220,41 @@ function xrelReleaseCanBeTrusted(release: XrelReleaseListItem): boolean {
   return !xrelReleaseIsNuked(release) || xrelNukeReasonAllowsTrust(release);
 }
 
-function uniqueReleaseTitles(
+function uniqueXrelReleaseMatches(
   releases: XrelReleaseListItem[],
-  gameTitle: string,
-  options: { includeNuked: boolean }
-): string[] {
+  gameTitle: string
+): Array<{ title: string; trusted: boolean; nukeReason?: string }> {
   const seen = new Set<string>();
-  const titles: string[] = [];
+  const matches: Array<{ title: string; trusted: boolean; nukeReason?: string }> = [];
 
   for (const release of releases) {
-    if (!options.includeNuked && !xrelReleaseCanBeTrusted(release)) continue;
     if (!release.dirname) continue;
     if (!xrelReleaseMatchesGame(release, gameTitle)) continue;
 
     const normalized = normalizeTitle(release.dirname);
     if (!normalized || seen.has(normalized)) continue;
     seen.add(normalized);
-    titles.push(release.dirname);
+    matches.push({
+      title: release.dirname,
+      trusted: xrelReleaseCanBeTrusted(release),
+      ...(release.nukeReason?.trim() ? { nukeReason: release.nukeReason.trim() } : {}),
+    });
   }
 
-  return titles;
+  return matches;
 }
 
 async function getXrelTrustedReleaseTitlesForScoring(
   query: string,
   baseUrl: string
-): Promise<{ trustedTitles: string[]; searchTitles: string[]; error?: string }> {
+): Promise<{
+  trustedTitles: string[];
+  searchTitles: string[];
+  releaseMatches: Array<{ title: string; trusted: boolean; nukeReason?: string }>;
+  error?: string;
+}> {
   const trimmed = query.trim();
-  if (!trimmed) return { trustedTitles: [], searchTitles: [] };
+  if (!trimmed) return { trustedTitles: [], searchTitles: [], releaseMatches: [] };
 
   const cacheKey = `${baseUrl}|${normalizeTitle(trimmed)}`;
   const now = Date.now();
@@ -251,14 +263,20 @@ async function getXrelTrustedReleaseTitlesForScoring(
 
   const value = xrelClient
     .searchReleases(trimmed, { scene: true, p2p: true, limit: 100, baseUrl })
-    .then((releases) => ({
-      trustedTitles: uniqueReleaseTitles(releases, trimmed, { includeNuked: false }),
-      searchTitles: uniqueReleaseTitles(releases, trimmed, { includeNuked: true }),
-    }))
+    .then((releases) => {
+      const releaseMatches = uniqueXrelReleaseMatches(releases, trimmed);
+      return {
+        trustedTitles: releaseMatches
+          .filter((release) => release.trusted)
+          .map((release) => release.title),
+        searchTitles: releaseMatches.map((release) => release.title),
+        releaseMatches,
+      };
+    })
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : "Unknown xREL lookup error";
       routesLogger.warn({ error, query: trimmed }, "xREL PreDB scoring lookup failed");
-      return { trustedTitles: [], searchTitles: [], error: message };
+      return { trustedTitles: [], searchTitles: [], releaseMatches: [], error: message };
     });
 
   xrelScoringCache.set(cacheKey, { expiresAt: now + XREL_SCORING_CACHE_TTL_MS, value });
@@ -490,6 +508,7 @@ async function handleAggregatedIndexerSearch(req: Request, res: Response) {
           : undefined,
       xrelTrustedReleaseTitles: xrelTrust.trustedTitles,
       xrelSearchReleaseTitles: xrelTrust.searchTitles,
+      xrelReleaseMatches: xrelTrust.releaseMatches,
       releaseProfile,
       customFormats,
     });

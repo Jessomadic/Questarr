@@ -436,6 +436,13 @@ describe("Search Module - searchAllIndexers", () => {
       query: "R.I.P.: Reincarnation Insurance Program",
       xrelTrustedReleaseTitles: [],
       xrelSearchReleaseTitles: ["R.I.P.Reincarnation.Insurance.Program-SKIDROW"],
+      xrelReleaseMatches: [
+        {
+          title: "R.I.P.Reincarnation.Insurance.Program-SKIDROW",
+          trusted: false,
+          nukeReason: "bad.crack",
+        },
+      ],
     });
 
     expect(newznabClient.searchMultipleIndexers).toHaveBeenCalledWith(
@@ -448,6 +455,10 @@ describe("Search Module - searchAllIndexers", () => {
       querySource: "xrel-release-name",
     });
     expect(result.items[0].releaseDecision?.matchedFormats).not.toContain("xREL PreDB match");
+    expect(result.items[0].releaseDecision).toMatchObject({
+      xrelCandidateRelease: "R.I.P.Reincarnation.Insurance.Program-SKIDROW",
+      xrelNukeReason: "bad.crack",
+    });
     expect(result.diagnostics.xrelCandidateReleaseCount).toBe(1);
     expect(result.diagnostics.xrelSearchedReleaseTitles).toEqual([
       "R.I.P.Reincarnation.Insurance.Program-SKIDROW",
