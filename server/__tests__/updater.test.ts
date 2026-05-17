@@ -219,20 +219,36 @@ describe("updater", () => {
       path.join(tempDir, "updates", "QuestarrSetup-1.4.0-beta.1-windows-x64.exe")
     );
     expect(result.args).toEqual(expect.arrayContaining(getSilentInstallerArgs()));
-    expect(spawnMock).toHaveBeenCalledWith(result.installerPath, result.args, {
-      detached: true,
-      stdio: "ignore",
-      windowsHide: true,
-    });
+    expect(result.restartWatchdogPath).toBe(
+      path.join(tempDir, "updates", "questarr-restart-watchdog.ps1")
+    );
+    expect(spawnMock).toHaveBeenCalledWith(
+      expect.stringContaining("powershell.exe"),
+      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", result.restartWatchdogPath],
+      expect.objectContaining({
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+        env: expect.objectContaining({
+          QUESTARR_INSTALL_REQUEST: result.installRequestPath,
+          QUESTARR_INSTALL_DIR: tempDir,
+        }),
+      })
+    );
+    await expect(fs.access(result.restartWatchdogPath)).resolves.toBeUndefined();
     await expect(fs.access(result.installRequestPath)).resolves.toBeUndefined();
     const installRequest = JSON.parse(await fs.readFile(result.installRequestPath, "utf8")) as {
       version: string;
       prerelease: boolean;
+      installerPath: string;
+      args: string[];
       status: string;
     };
     expect(installRequest).toMatchObject({
       version: "1.4.0-beta.1",
       prerelease: true,
+      installerPath: result.installerPath,
+      args: expect.arrayContaining(getSilentInstallerArgs()),
       status: "started",
     });
   });
