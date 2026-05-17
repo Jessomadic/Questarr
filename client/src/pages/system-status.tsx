@@ -24,13 +24,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
@@ -86,7 +79,33 @@ interface UpdateInstallResult {
   installerPath: string;
   command: string;
   args: string[];
+  installRequestPath: string;
   message: string;
+}
+
+interface SystemStatus {
+  version: string;
+  currentTag: string;
+  nodeVersion: string;
+  platform: string;
+  arch: string;
+  uptimeSeconds: number;
+  databasePath: string;
+  dataDirectory: string;
+  environment: string;
+  port: number;
+  xrelApiBase: string;
+}
+
+interface SystemHealthCheck {
+  id: string;
+  level: "ok" | "warning" | "error";
+  message: string;
+}
+
+interface SystemHealth {
+  status: "ok" | "warning" | "error";
+  checks: SystemHealthCheck[];
 }
 
 function formatBytes(bytes: number): string {
@@ -146,6 +165,22 @@ export default function SystemStatusPage() {
     },
   });
 
+  const { data: systemStatus } = useQuery<SystemStatus>({
+    queryKey: ["/api/system/status"],
+    queryFn: async () => {
+      const response = await apiRequest("GET", "/api/system/status");
+      return response.json();
+    },
+  });
+
+  const { data: systemHealth } = useQuery<SystemHealth>({
+    queryKey: ["/api/system/health"],
+    queryFn: async () => {
+      const response = await apiRequest("GET", "/api/system/health");
+      return response.json();
+    },
+  });
+
   const downloadMutation = useMutation<UpdateDownloadResult>({
     mutationFn: async () => {
       const response = await apiRequest("POST", "/api/system/updates/download", { channel });
@@ -194,6 +229,12 @@ export default function SystemStatusPage() {
   const canDownload = !!asset && !downloadMutation.isPending;
   const canInstall = !!asset && data?.supported !== false && !installMutation.isPending;
 
+  const healthVariant = (level: SystemHealthCheck["level"]) => {
+    if (level === "error") return "destructive" as const;
+    if (level === "warning") return "outline" as const;
+    return "secondary" as const;
+  };
+
   return (
     <div className="h-full overflow-auto p-4 md:p-6 space-y-4">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
@@ -213,15 +254,26 @@ export default function SystemStatusPage() {
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Select value={channel} onValueChange={(value) => setChannel(value as UpdateChannel)}>
-            <SelectTrigger className="w-full sm:w-44">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="stable">Live releases</SelectItem>
-              <SelectItem value="prerelease">Pre-releases</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="grid grid-cols-2 rounded-md border bg-muted/30 p-1">
+            <Button
+              type="button"
+              size="sm"
+              variant={channel === "stable" ? "default" : "ghost"}
+              className="h-8"
+              onClick={() => setChannel("stable")}
+            >
+              Live releases
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={channel === "prerelease" ? "default" : "ghost"}
+              className="h-8"
+              onClick={() => setChannel("prerelease")}
+            >
+              Pre-releases
+            </Button>
+          </div>
           <Button variant="outline" onClick={() => void refetch()} disabled={isFetching}>
             <RefreshCw className={isFetching ? "animate-spin" : ""} />
             Check now
@@ -246,6 +298,78 @@ export default function SystemStatusPage() {
           <AlertDescription>{data.reason}</AlertDescription>
         </Alert>
       ) : null}
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <Card className="rounded-md">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Runtime</CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="h-9">Field</TableHead>
+                  <TableHead className="h-9">Value</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow>
+                  <TableCell className="py-3 font-medium">App version</TableCell>
+                  <TableCell className="py-3">{systemStatus?.version ?? "Unknown"}</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className="py-3 font-medium">Node</TableCell>
+                  <TableCell className="py-3">{systemStatus?.nodeVersion ?? "Unknown"}</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className="py-3 font-medium">Platform</TableCell>
+                  <TableCell className="py-3">
+                    {systemStatus ? `${systemStatus.platform} ${systemStatus.arch}` : "Unknown"}
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className="py-3 font-medium">Database</TableCell>
+                  <TableCell className="py-3 break-all">
+                    {systemStatus?.databasePath ?? "Unknown"}
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className="py-3 font-medium">Data directory</TableCell>
+                  <TableCell className="py-3 break-all">
+                    {systemStatus?.dataDirectory ?? "Unknown"}
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className="py-3 font-medium">xREL API</TableCell>
+                  <TableCell className="py-3 break-all">
+                    {systemStatus?.xrelApiBase ?? "Unknown"}
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-md">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Health</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {(systemHealth?.checks ?? []).map((check) => (
+              <div
+                key={check.id}
+                className="flex items-start justify-between gap-3 rounded border p-2"
+              >
+                <div className="text-sm">{check.message}</div>
+                <Badge variant={healthVariant(check.level)}>{check.level}</Badge>
+              </div>
+            ))}
+            {!systemHealth?.checks?.length ? (
+              <div className="text-sm text-muted-foreground">Health checks are loading.</div>
+            ) : null}
+          </CardContent>
+        </Card>
+      </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Card className="rounded-md">

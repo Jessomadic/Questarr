@@ -63,6 +63,30 @@ describe("release profile evaluation", () => {
     expect(decision.rejectionReasons).toContain("Release title does not match the game title");
   });
 
+  it("does not accept partial-token or repeated-token title drift", () => {
+    const dispatcher = evaluateRelease({
+      title: "Dispatcher-CODEX",
+      gameTitle: "Dispatch",
+      category: ["4050"],
+      downloadType: "usenet",
+      grabs: 18,
+    });
+    const farWest = evaluateRelease({
+      title: "Far.West.GERMAN-Souldrinker",
+      gameTitle: "Far Far West",
+      category: ["4050"],
+      downloadType: "usenet",
+      grabs: 1,
+    });
+
+    expect(dispatcher.accepted).toBe(false);
+    expect(dispatcher.titleMatch).toBe("mismatch");
+    expect(dispatcher.rejectionReasons).toContain("Release title does not match the game title");
+    expect(farWest.accepted).toBe(false);
+    expect(farWest.titleMatch).toBe("mismatch");
+    expect(farWest.rejectionReasons).toContain("Release title does not match the game title");
+  });
+
   it("downranks console releases when the default profile prefers PC", () => {
     const decision = evaluateRelease({
       title: "Test.Game.Switch",
@@ -212,6 +236,88 @@ describe("release profile evaluation", () => {
     expect(decision.accepted).toBe(true);
     expect(decision.matchedFormats).toContain("Usenet poster email");
     expect(decision.matchedFormats).toContain("Games newsgroup");
+  });
+
+  it("does not penalize releases within twenty percent of the expected size", () => {
+    const expectedSize = 50 * 1024 ** 3;
+    const decision = evaluateRelease({
+      title: "Test.Game.PC-GROUP",
+      gameTitle: "Test Game",
+      category: ["4050"],
+      downloadType: "usenet",
+      size: expectedSize * 1.2,
+      expectedSize,
+      grabs: 10,
+    });
+
+    expect(decision.accepted).toBe(true);
+    expect(decision.matchedFormats).not.toContain("Expected size mismatch");
+    expect(decision.rejectionReasons.join(" ")).not.toContain("Release size differs");
+  });
+
+  it("massively downranks releases more than twenty percent away from the expected size", () => {
+    const expectedSize = 50 * 1024 ** 3;
+    const matchingSize = evaluateRelease({
+      title: "Test.Game.PC-GROUP",
+      gameTitle: "Test Game",
+      category: ["4050"],
+      downloadType: "usenet",
+      size: expectedSize,
+      expectedSize,
+      grabs: 10,
+    });
+    const wrongSize = evaluateRelease({
+      title: "Test.Game.PC-GROUP",
+      gameTitle: "Test Game",
+      category: ["4050"],
+      downloadType: "usenet",
+      size: expectedSize * 1.25,
+      expectedSize,
+      grabs: 10,
+    });
+
+    expect(wrongSize.accepted).toBe(false);
+    expect(wrongSize.score).toBeLessThanOrEqual(matchingSize.score - 150);
+    expect(wrongSize.matchedFormats).toContain("Expected size mismatch");
+    expect(wrongSize.rejectionReasons).toContain(
+      "Release size differs from expected by 25% (limit 20%)"
+    );
+  });
+
+  it("boosts exact xREL PreDB release-name matches", () => {
+    const base = evaluateRelease({
+      title: "Test.Game-CODEX",
+      gameTitle: "Test Game",
+      category: ["4050"],
+      downloadType: "usenet",
+      grabs: 10,
+    });
+    const boosted = evaluateRelease({
+      title: "Test.Game-CODEX",
+      gameTitle: "Test Game",
+      category: ["4050"],
+      downloadType: "usenet",
+      grabs: 10,
+      xrelTrustedReleaseTitles: ["Test.Game-CODEX"],
+    });
+
+    expect(boosted.score).toBe(base.score + 125);
+    expect(boosted.matchedFormats).toContain("xREL PreDB match");
+    expect(boosted.xrelMatchedRelease).toBe("Test.Game-CODEX");
+  });
+
+  it("does not boost non-exact xREL PreDB release-name matches", () => {
+    const decision = evaluateRelease({
+      title: "Test.Game.Update-CODEX",
+      gameTitle: "Test Game",
+      category: ["4050"],
+      downloadType: "usenet",
+      grabs: 10,
+      xrelTrustedReleaseTitles: ["Test.Game-CODEX"],
+    });
+
+    expect(decision.matchedFormats).not.toContain("xREL PreDB match");
+    expect(decision.xrelMatchedRelease).toBeUndefined();
   });
 
   it("allows uploader custom formats to match poster emails", () => {

@@ -96,6 +96,11 @@ interface DownloadItem {
   poster?: string;
   group?: string;
   releaseDecision?: ReleaseDecision;
+  querySource?: "title" | "normalized-title" | "base-title" | "release-group" | "xrel-release-name";
+  querySources?: Array<
+    "title" | "normalized-title" | "base-title" | "release-group" | "xrel-release-name"
+  >;
+  matchedQueries?: string[];
 }
 
 interface SearchResult {
@@ -119,6 +124,14 @@ function formatDate(dateString: string): string {
   } catch {
     return dateString;
   }
+}
+
+function querySourceLabel(source: DownloadItem["querySource"]): string {
+  if (source === "xrel-release-name") return "xREL query";
+  if (source === "release-group") return "Release group query";
+  if (source === "normalized-title") return "Normalized title";
+  if (source === "base-title") return "Base title";
+  return "Title query";
 }
 
 import { apiRequest } from "@/lib/queryClient";
@@ -146,6 +159,7 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
   const [sortBy, setSortBy] = useState<"score" | "seeders" | "date" | "size">("score");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [showFilters, setShowFilters] = useState(false);
+  const [expectedSizeGb, setExpectedSizeGb] = useState("");
   const [visibleCategories, setVisibleCategories] = useState<Set<DownloadCategory>>(
     new Set(["main", "update", "dlc", "extra"] as DownloadCategory[])
   );
@@ -168,6 +182,7 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
     setSortBy("score");
     setSortOrder("desc");
     setShowFilters(false);
+    setExpectedSizeGb("");
     setVisibleCategories(new Set(["main", "update", "dlc", "extra"] as DownloadCategory[]));
     setSelectedPlatforms([]);
     platformPreselectedRef.current = false;
@@ -218,9 +233,18 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
     }
   }, [open, game, applyDownloadRules]);
 
-  const searchQueryKey = game?.id
-    ? `/api/search?query=${encodeURIComponent(debouncedSearchQuery)}&gameId=${game.id}`
-    : `/api/search?query=${encodeURIComponent(debouncedSearchQuery)}`;
+  const expectedSizeBytes = useMemo(() => {
+    const parsed = Number(expectedSizeGb);
+    if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
+    return Math.round(parsed * 1024 ** 3);
+  }, [expectedSizeGb]);
+
+  const searchQueryKey = useMemo(() => {
+    const params = new URLSearchParams({ query: debouncedSearchQuery });
+    if (game?.id) params.set("gameId", game.id);
+    if (expectedSizeBytes) params.set("expectedSize", String(expectedSizeBytes));
+    return `/api/search?${params.toString()}`;
+  }, [debouncedSearchQuery, expectedSizeBytes, game?.id]);
 
   const { data: searchResults, isLoading: isSearching } = useQuery<SearchResult>({
     queryKey: [searchQueryKey],
@@ -364,6 +388,7 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
     setMinSeeders(0);
     setSelectedIndexer("all");
     setSelectedPlatforms([]);
+    setExpectedSizeGb("");
     setVisibleCategories(new Set(["main", "update", "dlc", "extra"] as DownloadCategory[]));
   }, []);
 
@@ -756,6 +781,11 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                 Min Seeders: {minSeeders}
               </Badge>
             )}
+            {expectedSizeBytes && (
+              <Badge variant="secondary" className="text-xs">
+                Expected Size: {formatBytes(expectedSizeBytes)}
+              </Badge>
+            )}
             <Badge variant="outline" className="text-xs capitalize">
               Sorted by: {sortBy} ({sortOrder === "asc" ? "Asc" : "Desc"})
             </Badge>
@@ -817,6 +847,22 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                 />
               </div>
 
+              <div className="space-y-2">
+                <Label htmlFor="expectedSizeGb" className="text-sm">
+                  Expected Size (GB)
+                </Label>
+                <Input
+                  id="expectedSizeGb"
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  value={expectedSizeGb}
+                  onChange={(e) => setExpectedSizeGb(e.target.value)}
+                  placeholder="Optional"
+                  className="w-full"
+                />
+              </div>
+
               <div className="col-span-4 space-y-2">
                 <Label className="text-sm">Categories</Label>
                 <div className="flex flex-wrap gap-2">
@@ -870,6 +916,38 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                   searchResults.diagnostics.attempts.length > 0 && (
                     <CardContent>
                       <div className="space-y-2 text-xs text-muted-foreground">
+                        {searchResults.diagnostics.xrelSearchedReleaseTitles &&
+                          searchResults.diagnostics.xrelSearchedReleaseTitles.length > 0 && (
+                            <div className="rounded border bg-muted/30 p-2">
+                              <div className="font-medium text-foreground">
+                                xREL release-name queries
+                              </div>
+                              <div>
+                                {searchResults.diagnostics.xrelSearchedReleaseTitles.join(", ")}
+                              </div>
+                            </div>
+                          )}
+                        {searchResults.diagnostics.releaseGroupSearchedTerms &&
+                          searchResults.diagnostics.releaseGroupSearchedTerms.length > 0 && (
+                            <div className="rounded border bg-muted/30 p-2">
+                              <div className="font-medium text-foreground">
+                                Release group query terms
+                              </div>
+                              <div>
+                                {searchResults.diagnostics.releaseGroupSearchedTerms.join(", ")}
+                              </div>
+                            </div>
+                          )}
+                        {searchResults.diagnostics.usenetPosterEmailsAreTrusted === false && (
+                          <div className="rounded border bg-muted/30 p-2">
+                            <div className="font-medium text-foreground">
+                              Usenet poster emails are scoring signals only
+                            </div>
+                            <div>
+                              Poster email fields are not treated as verified uploader identities.
+                            </div>
+                          </div>
+                        )}
                         {searchResults.diagnostics.attempts.map((attempt, index) => (
                           <div
                             key={`${attempt.indexerName}-${attempt.query}-${index}`}
@@ -878,6 +956,7 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                             <div className="font-medium text-foreground">
                               {attempt.indexerName} - {attempt.protocol}
                             </div>
+                            <div>Source: {querySourceLabel(attempt.querySource)}</div>
                             <div>Query: {attempt.query}</div>
                             <div>Categories: {formatDiagnosticCategories(attempt.categories)}</div>
                             <div>
@@ -1144,6 +1223,16 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                                               Freeleech
                                             </Badge>
                                           )}
+                                          {(
+                                            download.querySources ?? [download.querySource]
+                                          ).includes("xrel-release-name") && (
+                                            <Badge
+                                              variant="secondary"
+                                              className="h-5 px-1.5 text-[10px] bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border-none uppercase tracking-tighter"
+                                            >
+                                              xREL query
+                                            </Badge>
+                                          )}
                                         </div>
 
                                         {/* Release info line */}
@@ -1194,6 +1283,27 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                                                       ? "Accepted"
                                                       : "Rejected"}
                                                   </div>
+                                                  {(download.querySources?.length ||
+                                                    download.querySource) && (
+                                                    <div>
+                                                      Found by:{" "}
+                                                      {(
+                                                        download.querySources ?? [
+                                                          download.querySource,
+                                                        ]
+                                                      )
+                                                        .filter(Boolean)
+                                                        .map(querySourceLabel)
+                                                        .join(", ")}
+                                                    </div>
+                                                  )}
+                                                  {download.matchedQueries &&
+                                                    download.matchedQueries.length > 0 && (
+                                                      <div>
+                                                        Queries:{" "}
+                                                        {download.matchedQueries.join(", ")}
+                                                      </div>
+                                                    )}
                                                   {download.releaseDecision.matchedFormats.length >
                                                     0 && (
                                                     <div>
@@ -1201,6 +1311,22 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                                                       {download.releaseDecision.matchedFormats.join(
                                                         ", "
                                                       )}
+                                                    </div>
+                                                  )}
+                                                  {download.releaseDecision.sizeDeltaPercent !=
+                                                    null && (
+                                                    <div>
+                                                      Size delta:{" "}
+                                                      {Math.round(
+                                                        download.releaseDecision.sizeDeltaPercent
+                                                      )}
+                                                      %
+                                                    </div>
+                                                  )}
+                                                  {download.releaseDecision.xrelMatchedRelease && (
+                                                    <div>
+                                                      xREL:{" "}
+                                                      {download.releaseDecision.xrelMatchedRelease}
                                                     </div>
                                                   )}
                                                   {download.releaseDecision.rejectionReasons

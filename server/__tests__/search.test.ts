@@ -25,7 +25,12 @@ vi.mock("../newznab.js", () => ({
   },
 }));
 
-const { searchAllIndexers, filterBlacklistedReleases } = await import("../search.js");
+const {
+  searchAllIndexers,
+  filterBlacklistedReleases,
+  buildIndexerSearchQueryAttempts,
+  getReleaseGroupSearchTerms,
+} = await import("../search.js");
 const { storage } = await import("../storage.js");
 const { torznabClient } = await import("../torznab.js");
 const { newznabClient } = await import("../newznab.js");
@@ -279,6 +284,331 @@ describe("Search Module - searchAllIndexers", () => {
     expect(result.items[0].title).toBe("Test Game Complete Edition PC");
     expect(result.items[0].releaseDecision?.accepted).toBe(true);
     expect(result.items[1].releaseDecision?.accepted).toBe(false);
+  });
+
+  it("should downrank results that differ from the expected size by more than twenty percent", async () => {
+    const expectedSize = 50 * 1024 ** 3;
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockResolvedValue(
+      makeNewznabResponse([
+        {
+          title: "Test Game PC-GROUP",
+          link: "http://usenet.example.com/right-size",
+          publishDate: "2024-01-01T00:00:00Z",
+          size: expectedSize,
+          grabs: 5,
+          category: ["4050"],
+          guid: "guid-right-size",
+          indexerId: "newznab-1",
+          indexerName: "Newznab Indexer",
+        },
+        {
+          title: "Test Game PC-OTHER",
+          link: "http://usenet.example.com/wrong-size",
+          publishDate: "2024-01-02T00:00:00Z",
+          size: expectedSize * 1.25,
+          grabs: 10,
+          category: ["4050"],
+          guid: "guid-wrong-size",
+          indexerId: "newznab-1",
+          indexerName: "Newznab Indexer",
+        },
+      ])
+    );
+
+    const result = await searchAllIndexers({ query: "test game", expectedSize });
+
+    expect(result.items).toHaveLength(2);
+    expect(result.items[0].title).toBe("Test Game PC-GROUP");
+    expect(result.items[0].releaseDecision?.accepted).toBe(true);
+    expect(result.items[1].releaseDecision?.accepted).toBe(false);
+    expect(result.items[1].releaseDecision?.matchedFormats).toContain("Expected size mismatch");
+  });
+
+  it("should sort exact xREL PreDB matches above otherwise healthier results", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockResolvedValue(
+      makeNewznabResponse([
+        {
+          title: "Test Game PC-RANDOM",
+          link: "http://usenet.example.com/random",
+          publishDate: "2024-01-02T00:00:00Z",
+          size: 2000000,
+          grabs: 100,
+          category: ["4050"],
+          guid: "guid-random",
+          indexerId: "newznab-1",
+          indexerName: "Newznab Indexer",
+        },
+        {
+          title: "Test.Game.PC-CODEX",
+          link: "http://usenet.example.com/codex",
+          publishDate: "2024-01-01T00:00:00Z",
+          size: 2000000,
+          grabs: 5,
+          category: ["4050"],
+          guid: "guid-codex",
+          indexerId: "newznab-1",
+          indexerName: "Newznab Indexer",
+        },
+      ])
+    );
+
+    const result = await searchAllIndexers({
+      query: "test game",
+      xrelTrustedReleaseTitles: ["Test.Game.PC-CODEX"],
+    });
+
+    expect(result.items).toHaveLength(2);
+    expect(result.items[0].title).toBe("Test.Game.PC-CODEX");
+    expect(result.items[0].releaseDecision?.matchedFormats).toContain("xREL PreDB match");
+    expect(result.diagnostics.xrelTrustedReleaseCount).toBe(1);
+  });
+
+  it("should include xREL release names as targeted indexer query attempts", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
+      async (_indexers, options) => {
+        if (options.query === "Rare.Game-CODEX") {
+          return makeNewznabResponse([
+            {
+              title: "Rare.Game-CODEX",
+              link: "http://usenet.example.com/rare-codex",
+              publishDate: "2024-01-02T00:00:00Z",
+              size: 2000000,
+              grabs: 5,
+              category: ["4050"],
+              guid: "guid-rare-codex",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+        return makeNewznabResponse([]);
+      }
+    );
+
+    const result = await searchAllIndexers({
+      query: "Rare Game",
+      xrelTrustedReleaseTitles: ["Rare.Game-CODEX"],
+    });
+
+    expect(newznabClient.searchMultipleIndexers).toHaveBeenCalledWith(
+      [expect.objectContaining({ name: "Newznab Indexer" })],
+      expect.objectContaining({ query: "Rare.Game-CODEX" })
+    );
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      title: "Rare.Game-CODEX",
+      querySource: "xrel-release-name",
+      querySources: ["xrel-release-name"],
+      matchedQueries: ["Rare.Game-CODEX"],
+    });
+    expect(result.items[0].releaseDecision?.matchedFormats).toContain("xREL PreDB match");
+    expect(result.diagnostics.xrelSearchedReleaseTitles).toEqual(["Rare.Game-CODEX"]);
+    expect(result.diagnostics.xrelMatchedReleaseTitles).toEqual(["Rare.Game-CODEX"]);
+  });
+
+  it("should search xREL release names before title queries and skip broad search when trusted results exist", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
+      async (_indexers, options) => {
+        if (options.query === "test game") {
+          return makeNewznabResponse([
+            {
+              title: "Test Game PC-RANDOM",
+              link: "http://usenet.example.com/random",
+              publishDate: "2024-01-02T00:00:00Z",
+              size: 2000000,
+              grabs: 5,
+              category: ["4050"],
+              guid: "guid-random",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+        if (options.query === "Test.Game-CODEX") {
+          return makeNewznabResponse([
+            {
+              title: "Test.Game-CODEX",
+              link: "http://usenet.example.com/codex",
+              publishDate: "2024-01-01T00:00:00Z",
+              size: 2000000,
+              grabs: 1,
+              category: ["4050"],
+              guid: "guid-codex",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+        return makeNewznabResponse([]);
+      }
+    );
+
+    const result = await searchAllIndexers({
+      query: "test game",
+      xrelTrustedReleaseTitles: ["Test.Game-CODEX"],
+    });
+
+    expect(result.items.map((item) => item.title)).toEqual(["Test.Game-CODEX"]);
+    expect(result.diagnostics.attempts.map((attempt) => attempt.querySource)).toEqual([
+      "xrel-release-name",
+    ]);
+    expect(newznabClient.searchMultipleIndexers).not.toHaveBeenCalledWith(
+      [expect.objectContaining({ name: "Newznab Indexer" })],
+      expect.objectContaining({ query: "test game" })
+    );
+  });
+
+  it("should fall back to title queries when xREL release-name searches return no results", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
+      async (_indexers, options) => {
+        if (options.query === "test game") {
+          return makeNewznabResponse([
+            {
+              title: "Test Game PC-RANDOM",
+              link: "http://usenet.example.com/random",
+              publishDate: "2024-01-01T00:00:00Z",
+              size: 2000000,
+              grabs: 5,
+              category: ["4050"],
+              guid: "guid-random",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+        return makeNewznabResponse([]);
+      }
+    );
+
+    const result = await searchAllIndexers({
+      query: "test game",
+      xrelTrustedReleaseTitles: ["Test.Game-CODEX"],
+    });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].querySource).toBe("title");
+    expect(result.items[0].title).toBe("Test Game PC-RANDOM");
+    expect(result.diagnostics.attempts.map((attempt) => attempt.querySource)).toEqual([
+      "xrel-release-name",
+      "xrel-release-name",
+      "title",
+    ]);
+  });
+
+  it("searches release-group variants before wide no-category fallback", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
+      async (_indexers, options) => {
+        if (options.query === "Far Far West SKIDROW" && !options.disableCategoryFilter) {
+          return makeNewznabResponse([
+            {
+              title: "Far.Far.West-SKIDROW",
+              link: "http://usenet.example.com/far-far-west",
+              publishDate: "2024-01-01T00:00:00Z",
+              size: 2000000,
+              grabs: 5,
+              category: ["4050"],
+              guid: "guid-far-far-west",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+        return makeNewznabResponse([]);
+      }
+    );
+
+    const result = await searchAllIndexers({
+      query: "Far Far West",
+      customFormats: [
+        {
+          id: "group-skidrow",
+          name: "Release group: SKIDROW",
+          description: "",
+          conditionType: "release_group",
+          matcherMode: "exact",
+          matcherValue: "SKIDROW",
+          score: 75,
+          enabled: true,
+          hardReject: false,
+          builtIn: false,
+        },
+      ],
+    });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      title: "Far.Far.West-SKIDROW",
+      querySource: "release-group",
+    });
+    expect(result.diagnostics.attempts.map((attempt) => attempt.querySource)).toEqual([
+      "title",
+      "release-group",
+      "release-group",
+    ]);
+    expect(result.diagnostics.attempts.some((attempt) => attempt.categories === null)).toBe(false);
+    expect(result.diagnostics.releaseGroupSearchedTerms).toEqual(["SKIDROW"]);
+    expect(result.diagnostics.usenetPosterEmailsAreTrusted).toBe(false);
+  });
+
+  it("uses wide no-category fallback only after exact and release-group attempts fail", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
+      async (_indexers, options) => {
+        if (options.query === "Far Far West" && options.disableCategoryFilter) {
+          return makeNewznabResponse([
+            {
+              title: "Far.Far.West-SKIDROW",
+              link: "http://usenet.example.com/far-far-west",
+              publishDate: "2024-01-01T00:00:00Z",
+              size: 2000000,
+              grabs: 5,
+              category: [],
+              guid: "guid-far-far-west",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+        return makeNewznabResponse([]);
+      }
+    );
+
+    const result = await searchAllIndexers({
+      query: "Far Far West",
+      customFormats: [
+        {
+          id: "group-skidrow",
+          name: "Release group: SKIDROW",
+          description: "",
+          conditionType: "release_group",
+          matcherMode: "exact",
+          matcherValue: "SKIDROW",
+          score: 75,
+          enabled: true,
+          hardReject: false,
+          builtIn: false,
+        },
+      ],
+    });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].querySource).toBe("title");
+    expect(result.diagnostics.attempts.map((attempt) => attempt.querySource)).toEqual([
+      "title",
+      "release-group",
+      "release-group",
+      "title",
+    ]);
+    expect(result.diagnostics.attempts.at(-1)).toMatchObject({
+      query: "Far Far West",
+      categories: null,
+    });
   });
 
   it("should aggregate errors from indexers", async () => {
@@ -548,6 +878,69 @@ describe("Search Module - searchAllIndexers", () => {
 
     expect(result.items).toHaveLength(1);
     expect(result.total).toBe(1);
+  });
+});
+
+describe("buildIndexerSearchQueryAttempts", () => {
+  it("prepends deduplicated xREL release-name attempts before title attempts", () => {
+    expect(
+      buildIndexerSearchQueryAttempts({
+        query: "Control: Ultimate Edition",
+        xrelTrustedReleaseTitles: ["Control.Ultimate.Edition-CODEX", "control ultimate edition"],
+        customFormats: [
+          {
+            id: "group-skidrow",
+            name: "Release group: SKIDROW",
+            description: "",
+            conditionType: "release_group",
+            matcherMode: "exact",
+            matcherValue: "SKIDROW",
+            score: 75,
+            enabled: true,
+            hardReject: false,
+            builtIn: false,
+          },
+        ],
+      })
+    ).toEqual([
+      { query: "Control.Ultimate.Edition-CODEX", source: "xrel-release-name" },
+      { query: "control ultimate edition", source: "xrel-release-name" },
+      { query: "Control: Ultimate Edition", source: "title" },
+      { query: "Control", source: "base-title" },
+      { query: "Control: Ultimate Edition SKIDROW", source: "release-group" },
+      { query: "control.ultimate.edition-SKIDROW", source: "release-group" },
+    ]);
+  });
+
+  it("derives release-group search terms from positive enabled custom formats only", () => {
+    expect(
+      getReleaseGroupSearchTerms([
+        {
+          id: "group-skidrow",
+          name: "Release group: SKIDROW",
+          description: "",
+          conditionType: "release_group",
+          matcherMode: "exact",
+          matcherValue: "skidrow",
+          score: 75,
+          enabled: true,
+          hardReject: false,
+          builtIn: false,
+        },
+        {
+          id: "blocked",
+          name: "Blocked group",
+          description: "",
+          conditionType: "release_group",
+          matcherMode: "exact",
+          matcherValue: "badgroup",
+          score: -100,
+          enabled: true,
+          hardReject: true,
+          builtIn: false,
+        },
+      ])
+    ).toEqual(["SKIDROW"]);
   });
 });
 
