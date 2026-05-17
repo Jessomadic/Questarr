@@ -66,6 +66,7 @@ import { nexusmodsClient } from "./nexusmods.js";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
+import os from "os";
 
 // Root directory for the file system browser; restrict browsing to this tree
 const FILE_BROWSER_ROOT = fs.realpathSync(process.cwd());
@@ -127,6 +128,17 @@ const xrelScoringCache = new Map<
   { expiresAt: number; value: Promise<{ titles: string[]; error?: string }> }
 >();
 
+function getPackageVersion(): string {
+  try {
+    const packagePath = path.join(process.cwd(), "package.json");
+    const raw = fs.readFileSync(packagePath, "utf8");
+    const parsed = JSON.parse(raw) as { version?: string };
+    return parsed.version ?? "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
 function xrelReleaseMatchesGame(release: XrelReleaseListItem, gameTitle: string): boolean {
   const dirnameMatch = classifyReleaseTitleMatch(release.dirname, gameTitle);
   if (dirnameMatch === "exact" || dirnameMatch === "contains") return true;
@@ -179,6 +191,13 @@ async function getXrelTrustedReleaseTitlesForScoring(
 
   xrelScoringCache.set(cacheKey, { expiresAt: now + XREL_SCORING_CACHE_TTL_MS, value });
   return value;
+}
+
+function downloadStatusToActivityEventType(status: string): string {
+  if (status === "completed") return "completed";
+  if (status === "failed" || status === "error") return "failed";
+  if (status === "paused") return "paused";
+  return "grabbed";
 }
 
 // Helper to parse category query param which might be string, array, or comma-separated
@@ -657,6 +676,123 @@ export async function registerRoutes(app: Express): Promise<Server> {
     // This liveness probe only confirms the server is responsive.
     // For readiness checks (e.g., database connectivity), use the /api/ready endpoint.
     res.status(200).json({ status: "ok" });
+  });
+
+  app.get("/api/system/status", authenticateToken, async (_req, res) => {
+    try {
+      const packageVersion = getPackageVersion();
+      const xrelBaseUrl =
+        (await storage.getSystemConfig("xrel_api_base"))?.trim() ||
+        process.env.XREL_API_BASE ||
+        DEFAULT_XREL_BASE;
+
+      res.json({
+        version: packageVersion,
+        currentTag: packageVersion === "unknown" ? "unknown" : `v${packageVersion}`,
+        nodeVersion: process.version,
+        platform: process.platform,
+        arch: process.arch,
+        os: {
+          type: os.type(),
+          release: os.release(),
+          hostname: os.hostname(),
+        },
+        uptimeSeconds: Math.floor(process.uptime()),
+        pid: process.pid,
+        databasePath: appConfig.database.url,
+        dataDirectory: path.dirname(path.resolve(appConfig.database.url)),
+        environment: appConfig.server.nodeEnv,
+        port: appConfig.server.port,
+        xrelApiBase: xrelBaseUrl,
+      });
+    } catch (error) {
+      routesLogger.error({ error }, "Failed to get system status");
+      res.status(500).json({ error: "Failed to get system status" });
+    }
+  });
+
+  app.get("/api/system/health", authenticateToken, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const [settings, enabledIndexers, enabledDownloaders, defaultProfile] = await Promise.all([
+        storage.getUserSettings(userId),
+        storage.getEnabledIndexers(),
+        storage.getEnabledDownloaders(),
+        storage.getDefaultReleaseProfile(userId).catch(() => null),
+      ]);
+
+      const igdbClientId =
+        (await storage.getSystemConfig("igdb.clientId")) || appConfig.igdb.clientId;
+      const igdbClientSecret =
+        (await storage.getSystemConfig("igdb.clientSecret")) || appConfig.igdb.clientSecret;
+      const xrelBaseUrl =
+        (await storage.getSystemConfig("xrel_api_base"))?.trim() ||
+        process.env.XREL_API_BASE ||
+        DEFAULT_XREL_BASE;
+      const hasUsenetIndexer = enabledIndexers.some((indexer) => indexer.protocol === "newznab");
+      const hasUsenetDownloader = enabledDownloaders.some((downloader) =>
+        ["sabnzbd", "nzbget"].includes(downloader.type)
+      );
+
+      const checks = [
+        {
+          id: "igdb-config",
+          level: igdbClientId && igdbClientSecret ? "ok" : "error",
+          message:
+            igdbClientId && igdbClientSecret
+              ? "IGDB credentials are configured."
+              : "IGDB credentials are missing.",
+        },
+        {
+          id: "usenet-indexer",
+          level: hasUsenetIndexer ? "ok" : "warning",
+          message: hasUsenetIndexer
+            ? "At least one Usenet indexer is enabled."
+            : "No enabled Usenet indexer is configured.",
+        },
+        {
+          id: "usenet-downloader",
+          level: hasUsenetDownloader ? "ok" : "warning",
+          message: hasUsenetDownloader
+            ? "At least one Usenet downloader is enabled."
+            : "No enabled SABnzbd or NZBGet downloader is configured.",
+        },
+        {
+          id: "release-profile",
+          level: defaultProfile ? "ok" : "error",
+          message: defaultProfile
+            ? "Default release profile is available."
+            : "Default release profile is missing.",
+        },
+        {
+          id: "automation-disabled",
+          level: settings?.autoSearchEnabled || settings?.autoDownloadEnabled ? "warning" : "ok",
+          message:
+            settings?.autoSearchEnabled || settings?.autoDownloadEnabled
+              ? "Automation settings are enabled in storage but are forced off by policy."
+              : "Auto-search and auto-download are disabled for the Usenet-stable release.",
+        },
+        {
+          id: "xrel-config",
+          level: xrelBaseUrl ? "ok" : "warning",
+          message: xrelBaseUrl
+            ? "xREL PreDB lookup is configured for release-name discovery."
+            : "xREL PreDB lookup is not configured.",
+        },
+      ];
+
+      res.json({
+        status: checks.some((check) => check.level === "error")
+          ? "error"
+          : checks.some((check) => check.level === "warning")
+            ? "warning"
+            : "ok",
+        checks,
+      });
+    } catch (error) {
+      routesLogger.error({ error }, "Failed to get system health");
+      res.status(500).json({ error: "Failed to get system health" });
+    }
   });
 
   app.get("/api/system/updates", authenticateToken, async (req, res) => {
@@ -1529,6 +1665,136 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
     return game;
   }
+
+  app.get("/api/activity/queue", authenticateToken, async (_req, res) => {
+    try {
+      const enabledDownloaders = await storage.getEnabledDownloaders();
+      const trackedKeys = await storage.getTrackedDownloadKeys();
+      const results = await Promise.all(
+        enabledDownloaders.map(async (downloader) => {
+          try {
+            const downloads = await DownloaderManager.getAllDownloads(downloader);
+            return {
+              success: true as const,
+              data: downloads.map((download) => ({
+                ...download,
+                downloaderId: downloader.id,
+                downloaderName: downloader.name,
+                protocol:
+                  downloader.type === "sabnzbd" || downloader.type === "nzbget"
+                    ? "usenet"
+                    : "torrent",
+                trackedByQuestarr:
+                  trackedKeys.has(`${downloader.id}:${download.id}`) ||
+                  trackedKeys.has(`${downloader.id}:${download.id.toLowerCase()}`),
+                downloaderCategory: downloader.category ?? undefined,
+              })),
+            };
+          } catch (error) {
+            return { success: false as const, downloader, error };
+          }
+        })
+      );
+
+      const queue = results.flatMap((result) => (result.success ? result.data : []));
+      const errors = results
+        .filter(
+          (result): result is { success: false; downloader: Downloader; error: unknown } =>
+            !result.success
+        )
+        .map(({ downloader, error }) => ({
+          downloaderId: downloader.id,
+          downloaderName: downloader.name,
+          error: error instanceof Error ? error.message : "Unknown error",
+        }));
+
+      res.json({ items: queue, total: queue.length, errors });
+    } catch (error) {
+      routesLogger.error({ error }, "error getting activity queue");
+      res.status(500).json({ error: "Failed to get activity queue" });
+    }
+  });
+
+  app.get("/api/activity/history", authenticateToken, async (req, res) => {
+    try {
+      const games = await storage.getUserGames(req.user!.id, true);
+      const downloadsByGame = await Promise.all(
+        games.map(async (game) => ({
+          game,
+          downloads: await storage.getDownloadsByGameId(game.id),
+        }))
+      );
+
+      const events = downloadsByGame
+        .flatMap(({ game, downloads }) =>
+          downloads.map((download) => ({
+            id: download.id,
+            gameId: game.id,
+            gameTitle: game.title,
+            downloadId: download.downloadHash,
+            eventType: downloadStatusToActivityEventType(download.status),
+            source: "download-client",
+            title: download.downloadTitle,
+            message: `${download.downloadTitle} is ${download.status}`,
+            releaseTitle: download.downloadTitle,
+            indexerName: null,
+            downloadClientName: download.downloaderName,
+            downloadType: download.downloadType,
+            status: download.status,
+            createdAt: download.completedAt ?? download.addedAt,
+          }))
+        )
+        .sort(
+          (a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime()
+        );
+
+      res.json({ items: events, total: events.length });
+    } catch (error) {
+      routesLogger.error({ error }, "error getting activity history");
+      res.status(500).json({ error: "Failed to get activity history" });
+    }
+  });
+
+  app.get("/api/activity/blocklist", authenticateToken, async (req, res) => {
+    try {
+      const entries = await storage.getAllReleaseBlacklists(req.user!.id);
+      res.json({ items: entries, total: entries.length });
+    } catch (error) {
+      routesLogger.error({ error }, "error getting activity blocklist");
+      res.status(500).json({ error: "Failed to get activity blocklist" });
+    }
+  });
+
+  app.post("/api/activity/blocklist", authenticateToken, async (req: Request, res: Response) => {
+    try {
+      const userId = req.user!.id;
+      const parsed = insertReleaseBlacklistSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid data", details: parsed.error.issues });
+      }
+      if (!(await resolveOwnedGame(parsed.data.gameId, userId, res))) return;
+      const entry = await storage.addReleaseBlacklist(parsed.data);
+      res.status(201).json(entry);
+    } catch (error) {
+      routesLogger.error({ error }, "error adding activity blocklist entry");
+      res.status(500).json({ error: "Failed to add activity blocklist entry" });
+    }
+  });
+
+  app.delete("/api/activity/blocklist/:id", authenticateToken, async (req, res) => {
+    try {
+      const entries = await storage.getAllReleaseBlacklists(req.user!.id);
+      const entry = entries.find((candidate) => candidate.id === req.params.id);
+      if (!entry) return res.status(404).json({ error: "Blocklist entry not found" });
+
+      const deleted = await storage.removeReleaseBlacklist(entry.id, entry.gameId);
+      if (!deleted) return res.status(404).json({ error: "Blocklist entry not found" });
+      res.status(204).send();
+    } catch (error) {
+      routesLogger.error({ error }, "error removing activity blocklist entry");
+      res.status(500).json({ error: "Failed to remove activity blocklist entry" });
+    }
+  });
 
   // Add release to blacklist for a specific game
   app.post(
@@ -3247,7 +3513,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = (req as any).user.id;
 
       // Validate the request body
-      const updates = updateUserSettingsSchema.parse(req.body);
+      const updates = {
+        ...updateUserSettingsSchema.parse(req.body),
+        autoSearchEnabled: false,
+        autoDownloadEnabled: false,
+      };
 
       let settings = await storage.getUserSettings(userId);
 

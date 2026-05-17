@@ -100,6 +100,7 @@ vi.mock("../storage.js", () => ({
     getAllRssFeedItems: vi.fn().mockResolvedValue([]),
     updateUserSteamId: vi.fn(),
     getGame: vi.fn(),
+    getDefaultReleaseProfile: vi.fn().mockResolvedValue({ id: "profile-1", name: "Default" }),
     addReleaseBlacklist: vi.fn(),
     getReleaseBlacklist: vi.fn().mockResolvedValue([]),
     getAllReleaseBlacklists: vi.fn().mockResolvedValue([]),
@@ -1907,6 +1908,139 @@ describe("API Routes - Extended Coverage", () => {
   });
 
   // ─── Discord Settings ───
+  describe("Activity and system endpoints", () => {
+    it("should return activity queue with downloader errors", async () => {
+      vi.mocked(storage.getEnabledDownloaders).mockResolvedValue([
+        {
+          id: "sab-1",
+          name: "SABnzbd",
+          type: "sabnzbd",
+          url: "http://sab.example",
+          enabled: true,
+          priority: 1,
+          category: "games",
+        } as Downloader,
+      ]);
+      vi.mocked(storage.getTrackedDownloadKeys).mockResolvedValue(new Set(["sab-1:nzo-1"]));
+      vi.mocked(DownloaderManager.getAllDownloads).mockResolvedValue([
+        {
+          id: "nzo-1",
+          name: "Test.Game-CODEX",
+          status: "downloading",
+          progress: 42,
+          downloadType: "usenet",
+        } as any,
+      ]);
+
+      const response = await request(app).get("/api/activity/queue");
+
+      expect(response.status).toBe(200);
+      expect(response.body.items).toHaveLength(1);
+      expect(response.body.items[0]).toMatchObject({
+        id: "nzo-1",
+        downloaderName: "SABnzbd",
+        protocol: "usenet",
+        trackedByQuestarr: true,
+      });
+    });
+
+    it("should return activity history from linked game downloads", async () => {
+      vi.mocked(storage.getUserGames).mockResolvedValue([
+        { id: "game-1", title: "Test Game", userId: "user-1" } as Game,
+      ]);
+      vi.mocked(storage.getDownloadsByGameId).mockResolvedValue([
+        {
+          id: "download-1",
+          gameId: "game-1",
+          downloaderId: "sab-1",
+          downloadType: "usenet",
+          downloadHash: "nzo-1",
+          downloadTitle: "Test.Game-CODEX",
+          status: "completed",
+          addedAt: new Date("2026-01-01T00:00:00Z"),
+          completedAt: new Date("2026-01-01T01:00:00Z"),
+          fileSize: null,
+          downloaderName: "SABnzbd",
+        },
+      ]);
+
+      const response = await request(app).get("/api/activity/history");
+
+      expect(response.status).toBe(200);
+      expect(response.body.items).toHaveLength(1);
+      expect(response.body.items[0]).toMatchObject({
+        eventType: "completed",
+        gameTitle: "Test Game",
+        releaseTitle: "Test.Game-CODEX",
+        downloadClientName: "SABnzbd",
+      });
+    });
+
+    it("should expose activity blocklist and remove entries by user ownership", async () => {
+      vi.mocked(storage.getAllReleaseBlacklists).mockResolvedValue([
+        {
+          id: "block-1",
+          gameId: "game-1",
+          gameTitle: "Test Game",
+          releaseTitle: "Bad.Release",
+          indexerName: "Indexer",
+          createdAt: new Date(),
+        },
+      ]);
+      vi.mocked(storage.removeReleaseBlacklist).mockResolvedValue(true);
+
+      const listResponse = await request(app).get("/api/activity/blocklist");
+      expect(listResponse.status).toBe(200);
+      expect(listResponse.body.items).toHaveLength(1);
+
+      const deleteResponse = await request(app).delete("/api/activity/blocklist/block-1");
+      expect(deleteResponse.status).toBe(204);
+      expect(storage.removeReleaseBlacklist).toHaveBeenCalledWith("block-1", "game-1");
+    });
+
+    it("should force automation settings off when updating settings", async () => {
+      vi.mocked(storage.updateUserSettings).mockResolvedValue({
+        userId: "user-1",
+        autoSearchEnabled: false,
+        autoDownloadEnabled: false,
+      } as any);
+
+      const response = await request(app).patch("/api/settings").send({
+        autoSearchEnabled: true,
+        autoDownloadEnabled: true,
+      });
+
+      expect(response.status).toBe(200);
+      expect(storage.updateUserSettings).toHaveBeenCalledWith(
+        "user-1",
+        expect.objectContaining({
+          autoSearchEnabled: false,
+          autoDownloadEnabled: false,
+        })
+      );
+    });
+
+    it("should return Usenet-focused system health checks", async () => {
+      vi.mocked(storage.getEnabledIndexers).mockResolvedValue([
+        { id: "idx-1", name: "Newznab", protocol: "newznab", enabled: true } as Indexer,
+      ]);
+      vi.mocked(storage.getEnabledDownloaders).mockResolvedValue([
+        { id: "sab-1", name: "SABnzbd", type: "sabnzbd", enabled: true } as Downloader,
+      ]);
+
+      const response = await request(app).get("/api/system/health");
+
+      expect(response.status).toBe(200);
+      expect(response.body.checks).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: "usenet-indexer", level: "ok" }),
+          expect.objectContaining({ id: "usenet-downloader", level: "ok" }),
+          expect.objectContaining({ id: "automation-disabled", level: "ok" }),
+        ])
+      );
+    });
+  });
+
   describe("Discord settings", () => {
     describe("GET /api/settings/discord", () => {
       it("should return configured: true when webhook URL is set", async () => {

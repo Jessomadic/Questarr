@@ -32,6 +32,8 @@ const LoginPage = lazy(() => import("@/pages/auth/login"));
 const SetupPage = lazy(() => import("@/pages/auth/setup"));
 const StatsPage = lazy(() => import("@/pages/stats"));
 const SystemStatusPage = lazy(() => import("@/pages/system-status"));
+const ActivityHistoryPage = lazy(() => import("@/pages/activity-history"));
+const ActivityBlocklistPage = lazy(() => import("@/pages/activity-blocklist"));
 
 function Router() {
   return (
@@ -43,8 +45,8 @@ function Router() {
         <Route path="/discover" component={DiscoverPage} />
         <Route path="/search" component={SearchPage} />
         <Route path="/activity/queue" component={DownloadsPage} />
-        <Route path="/activity/history" component={ArrPlaceholderPage} />
-        <Route path="/activity/blocklist" component={ArrPlaceholderPage} />
+        <Route path="/activity/history" component={ActivityHistoryPage} />
+        <Route path="/activity/blocklist" component={ActivityBlocklistPage} />
         <Route path="/activity" component={DownloadsPage} />
         <Route path="/downloads" component={DownloadsPage} />
         <Route path="/indexers" component={IndexersPage} />

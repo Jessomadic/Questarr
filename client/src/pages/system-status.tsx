@@ -89,6 +89,31 @@ interface UpdateInstallResult {
   message: string;
 }
 
+interface SystemStatus {
+  version: string;
+  currentTag: string;
+  nodeVersion: string;
+  platform: string;
+  arch: string;
+  uptimeSeconds: number;
+  databasePath: string;
+  dataDirectory: string;
+  environment: string;
+  port: number;
+  xrelApiBase: string;
+}
+
+interface SystemHealthCheck {
+  id: string;
+  level: "ok" | "warning" | "error";
+  message: string;
+}
+
+interface SystemHealth {
+  status: "ok" | "warning" | "error";
+  checks: SystemHealthCheck[];
+}
+
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
     return "Unknown";
@@ -146,6 +171,22 @@ export default function SystemStatusPage() {
     },
   });
 
+  const { data: systemStatus } = useQuery<SystemStatus>({
+    queryKey: ["/api/system/status"],
+    queryFn: async () => {
+      const response = await apiRequest("GET", "/api/system/status");
+      return response.json();
+    },
+  });
+
+  const { data: systemHealth } = useQuery<SystemHealth>({
+    queryKey: ["/api/system/health"],
+    queryFn: async () => {
+      const response = await apiRequest("GET", "/api/system/health");
+      return response.json();
+    },
+  });
+
   const downloadMutation = useMutation<UpdateDownloadResult>({
     mutationFn: async () => {
       const response = await apiRequest("POST", "/api/system/updates/download", { channel });
@@ -193,6 +234,12 @@ export default function SystemStatusPage() {
   const currentDownloadPath = downloadedInstallerPath || data?.downloadedInstallerPath || null;
   const canDownload = !!asset && !downloadMutation.isPending;
   const canInstall = !!asset && data?.supported !== false && !installMutation.isPending;
+
+  const healthVariant = (level: SystemHealthCheck["level"]) => {
+    if (level === "error") return "destructive" as const;
+    if (level === "warning") return "outline" as const;
+    return "secondary" as const;
+  };
 
   return (
     <div className="h-full overflow-auto p-4 md:p-6 space-y-4">
@@ -246,6 +293,78 @@ export default function SystemStatusPage() {
           <AlertDescription>{data.reason}</AlertDescription>
         </Alert>
       ) : null}
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <Card className="rounded-md">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Runtime</CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="h-9">Field</TableHead>
+                  <TableHead className="h-9">Value</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow>
+                  <TableCell className="py-3 font-medium">App version</TableCell>
+                  <TableCell className="py-3">{systemStatus?.version ?? "Unknown"}</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className="py-3 font-medium">Node</TableCell>
+                  <TableCell className="py-3">{systemStatus?.nodeVersion ?? "Unknown"}</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className="py-3 font-medium">Platform</TableCell>
+                  <TableCell className="py-3">
+                    {systemStatus ? `${systemStatus.platform} ${systemStatus.arch}` : "Unknown"}
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className="py-3 font-medium">Database</TableCell>
+                  <TableCell className="py-3 break-all">
+                    {systemStatus?.databasePath ?? "Unknown"}
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className="py-3 font-medium">Data directory</TableCell>
+                  <TableCell className="py-3 break-all">
+                    {systemStatus?.dataDirectory ?? "Unknown"}
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className="py-3 font-medium">xREL API</TableCell>
+                  <TableCell className="py-3 break-all">
+                    {systemStatus?.xrelApiBase ?? "Unknown"}
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-md">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Health</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {(systemHealth?.checks ?? []).map((check) => (
+              <div
+                key={check.id}
+                className="flex items-start justify-between gap-3 rounded border p-2"
+              >
+                <div className="text-sm">{check.message}</div>
+                <Badge variant={healthVariant(check.level)}>{check.level}</Badge>
+              </div>
+            ))}
+            {!systemHealth?.checks?.length ? (
+              <div className="text-sm text-muted-foreground">Health checks are loading.</div>
+            ) : null}
+          </CardContent>
+        </Card>
+      </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Card className="rounded-md">
