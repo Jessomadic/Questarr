@@ -910,7 +910,9 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                   <CardDescription>
                     {searchResults.blacklistedCount
                       ? `${searchResults.blacklistedCount} release(s) were found but are all blacklisted. Review your blacklist in the game settings.`
-                      : "No releases were returned by the enabled indexers for the attempted queries and category scopes."}
+                      : searchResults.diagnostics?.removedNonGameCategoryCount
+                        ? `${searchResults.diagnostics.removedNonGameCategoryCount} release(s) were returned, but none were in a recognized games category.`
+                        : "No releases were returned by the enabled indexers for the attempted queries and category scopes."}
                   </CardDescription>
                 </CardHeader>
                 {searchResults.diagnostics?.attempts &&

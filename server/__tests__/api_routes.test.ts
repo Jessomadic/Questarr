@@ -1830,17 +1830,17 @@ describe("API Routes - Extended Coverage", () => {
         expect.objectContaining({
           query: "Test Game",
           gameTitle: "Test Game",
-          xrelTrustedReleaseTitles: ["Test.Game-CODEX", "Test.Game-SKIDROW"],
+          xrelTrustedReleaseTitles: ["Test.Game-SKIDROW", "Test.Game-CODEX"],
           xrelReleaseMatches: [
-            { title: "Test.Game-CODEX", trusted: true },
-            { title: "Test.Game-NUKED", trusted: false, nukeReason: "bad.crack" },
             {
               title: "Test.Game-SKIDROW",
               trusted: true,
               nukeReason: "mislabeled.early.access",
             },
+            { title: "Test.Game-NUKED", trusted: false, nukeReason: "bad.crack" },
+            { title: "Test.Game-CODEX", trusted: true },
           ],
-          xrelSearchReleaseTitles: ["Test.Game-CODEX", "Test.Game-NUKED", "Test.Game-SKIDROW"],
+          xrelSearchReleaseTitles: ["Test.Game-SKIDROW", "Test.Game-NUKED", "Test.Game-CODEX"],
         })
       );
       expect(response.body.diagnostics.xrelTrustedReleaseCount).toBe(2);

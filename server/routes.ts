@@ -222,31 +222,59 @@ function xrelReleaseCanBeTrusted(release: XrelReleaseListItem): boolean {
 
 function uniqueXrelReleaseMatches(
   releases: XrelReleaseListItem[],
-  gameTitle: string
+  gameTitle: string,
+  preferredPlatform: string | null | undefined
 ): Array<{ title: string; trusted: boolean; nukeReason?: string }> {
   const seen = new Set<string>();
-  const matches: Array<{ title: string; trusted: boolean; nukeReason?: string }> = [];
+  const matches: Array<{
+    title: string;
+    trusted: boolean;
+    nukeReason?: string;
+    time: number;
+    categoryPriority: number;
+  }> = [];
 
   for (const release of releases) {
     if (!release.dirname) continue;
     if (!xrelReleaseMatchesGame(release, gameTitle)) continue;
+    if (preferredPlatform) {
+      const metadata = parseReleaseMetadata(release.dirname);
+      if (!matchesPlatformFilter(metadata.platform, preferredPlatform)) continue;
+    }
 
     const normalized = normalizeTitle(release.dirname);
     if (!normalized || seen.has(normalized)) continue;
     seen.add(normalized);
+    const { category: releaseCategory } = categorizeDownload(release.dirname);
     matches.push({
       title: release.dirname,
       trusted: xrelReleaseCanBeTrusted(release),
+      time: release.time,
+      categoryPriority:
+        releaseCategory === "main"
+          ? 0
+          : releaseCategory === "update"
+            ? 1
+            : releaseCategory === "dlc"
+              ? 2
+              : 3,
       ...(release.nukeReason?.trim() ? { nukeReason: release.nukeReason.trim() } : {}),
     });
   }
 
-  return matches;
+  return matches
+    .sort((a, b) => a.categoryPriority - b.categoryPriority || b.time - a.time)
+    .map(({ title, trusted, nukeReason }) => ({
+      title,
+      trusted,
+      ...(nukeReason ? { nukeReason } : {}),
+    }));
 }
 
 async function getXrelTrustedReleaseTitlesForScoring(
   query: string,
-  baseUrl: string
+  baseUrl: string,
+  preferredPlatform: string | null | undefined
 ): Promise<{
   trustedTitles: string[];
   searchTitles: string[];
@@ -256,7 +284,7 @@ async function getXrelTrustedReleaseTitlesForScoring(
   const trimmed = query.trim();
   if (!trimmed) return { trustedTitles: [], searchTitles: [], releaseMatches: [] };
 
-  const cacheKey = `${baseUrl}|${normalizeTitle(trimmed)}`;
+  const cacheKey = `${baseUrl}|${normalizeTitle(trimmed)}|${preferredPlatform ?? "any"}`;
   const now = Date.now();
   const cached = xrelScoringCache.get(cacheKey);
   if (cached && cached.expiresAt > now) return cached.value;
@@ -264,7 +292,7 @@ async function getXrelTrustedReleaseTitlesForScoring(
   const value = xrelClient
     .searchReleases(trimmed, { scene: true, p2p: true, limit: 100, baseUrl })
     .then((releases) => {
-      const releaseMatches = uniqueXrelReleaseMatches(releases, trimmed);
+      const releaseMatches = uniqueXrelReleaseMatches(releases, trimmed, preferredPlatform);
       return {
         trustedTitles: releaseMatches
           .filter((release) => release.trusted)
@@ -493,7 +521,11 @@ async function handleAggregatedIndexerSearch(req: Request, res: Response) {
       (await storage.getSystemConfig("xrel_api_base"))?.trim() ||
       process.env.XREL_API_BASE ||
       DEFAULT_XREL_BASE;
-    const xrelTrust = await getXrelTrustedReleaseTitlesForScoring(searchTitle, xrelBaseUrl);
+    const xrelTrust = await getXrelTrustedReleaseTitlesForScoring(
+      searchTitle,
+      xrelBaseUrl,
+      releaseProfile.preferredPlatform
+    );
 
     const { items, total, errors, diagnostics } = await searchAllIndexers({
       query: query.trim(),

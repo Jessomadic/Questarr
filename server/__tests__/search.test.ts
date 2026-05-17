@@ -280,10 +280,10 @@ describe("Search Module - searchAllIndexers", () => {
 
     const result = await searchAllIndexers({ query: "test game" });
 
-    expect(result.items).toHaveLength(2);
+    expect(result.items).toHaveLength(1);
     expect(result.items[0].title).toBe("Test Game Complete Edition PC");
     expect(result.items[0].releaseDecision?.accepted).toBe(true);
-    expect(result.items[1].releaseDecision?.accepted).toBe(false);
+    expect(result.diagnostics.removedNonGameCategoryCount).toBe(1);
   });
 
   it("should downrank results that differ from the expected size by more than twenty percent", async () => {
@@ -405,7 +405,11 @@ describe("Search Module - searchAllIndexers", () => {
       matchedQueries: ["Rare.Game-CODEX"],
     });
     expect(result.items[0].releaseDecision?.matchedFormats).toContain("xREL PreDB match");
-    expect(result.diagnostics.xrelSearchedReleaseTitles).toEqual(["Rare.Game-CODEX"]);
+    expect(result.diagnostics.xrelSearchedReleaseTitles).toEqual([
+      "Rare.Game-CODEX",
+      "Rare Game-CODEX",
+      "Rare Game CODEX",
+    ]);
     expect(result.diagnostics.xrelMatchedReleaseTitles).toEqual(["Rare.Game-CODEX"]);
   });
 
@@ -462,6 +466,9 @@ describe("Search Module - searchAllIndexers", () => {
     expect(result.diagnostics.xrelCandidateReleaseCount).toBe(1);
     expect(result.diagnostics.xrelSearchedReleaseTitles).toEqual([
       "R.I.P.Reincarnation.Insurance.Program-SKIDROW",
+      "R I P Reincarnation Insurance Program-SKIDROW",
+      "R.I.P.: Reincarnation Insurance Program SKIDROW",
+      "r i p reincarnation insurance program skidrow",
     ]);
   });
 
@@ -509,9 +516,9 @@ describe("Search Module - searchAllIndexers", () => {
     });
 
     expect(result.items.map((item) => item.title)).toEqual(["Test.Game-CODEX"]);
-    expect(result.diagnostics.attempts.map((attempt) => attempt.querySource)).toEqual([
-      "xrel-release-name",
-    ]);
+    expect(
+      result.diagnostics.attempts.every((attempt) => attempt.querySource === "xrel-release-name")
+    ).toBe(true);
     expect(newznabClient.searchMultipleIndexers).not.toHaveBeenCalledWith(
       [expect.objectContaining({ name: "Newznab Indexer" })],
       expect.objectContaining({ query: "test game" })
@@ -549,11 +556,12 @@ describe("Search Module - searchAllIndexers", () => {
     expect(result.items).toHaveLength(1);
     expect(result.items[0].querySource).toBe("title");
     expect(result.items[0].title).toBe("Test Game PC-RANDOM");
-    expect(result.diagnostics.attempts.map((attempt) => attempt.querySource)).toEqual([
-      "xrel-release-name",
-      "xrel-release-name",
-      "title",
-    ]);
+    expect(result.diagnostics.attempts.at(-1)?.querySource).toBe("title");
+    expect(
+      result.diagnostics.attempts
+        .slice(0, -1)
+        .every((attempt) => attempt.querySource === "xrel-release-name")
+    ).toBe(true);
   });
 
   it("searches release-group variants before wide no-category fallback", async () => {
@@ -624,7 +632,7 @@ describe("Search Module - searchAllIndexers", () => {
               publishDate: "2024-01-01T00:00:00Z",
               size: 2000000,
               grabs: 5,
-              category: [],
+              category: ["4050"],
               guid: "guid-far-far-west",
               indexerId: "newznab-1",
               indexerName: "Newznab Indexer",
@@ -906,7 +914,7 @@ describe("Search Module - searchAllIndexers", () => {
             publishDate: "2024-01-02T00:00:00Z",
             size: 2000000,
             grabs: 5,
-            category: [],
+            category: ["4050"],
             guid: "guid-rare",
             indexerId: "newznab-1",
             indexerName: "Newznab Indexer",
@@ -927,6 +935,105 @@ describe("Search Module - searchAllIndexers", () => {
       rawCount: 1,
       keptCount: 1,
     });
+  });
+
+  it("removes search results that are not in a recognized games category", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockResolvedValue(
+      makeNewznabResponse([
+        {
+          title: "Ball.x.Pit-TENOKE",
+          link: "http://usenet.example.com/ball-x-pit",
+          publishDate: "2025-10-17T00:00:00Z",
+          size: 1_553_000_000,
+          grabs: 8,
+          category: ["PC > Games", "4050"],
+          guid: "guid-ball-x-pit",
+          indexerId: "newznab-1",
+          indexerName: "Newznab Indexer",
+        },
+        {
+          title: "Tiny4k.24.11.07.Harley.Love.Ball.Pit.Bang",
+          link: "http://usenet.example.com/not-a-game",
+          publishDate: "2025-07-25T00:00:00Z",
+          size: 9_420_000_000,
+          grabs: 40,
+          category: ["XXX"],
+          guid: "guid-not-a-game",
+          indexerId: "newznab-1",
+          indexerName: "Newznab Indexer",
+        },
+        {
+          title: "The.Ball.Pit",
+          link: "http://usenet.example.com/unknown-category",
+          publishDate: "2025-10-12T00:00:00Z",
+          size: 265_000_000,
+          grabs: 7,
+          category: [],
+          guid: "guid-unknown-category",
+          indexerId: "newznab-1",
+          indexerName: "Newznab Indexer",
+        },
+      ])
+    );
+
+    const result = await searchAllIndexers({ query: "Ball x Pit" });
+
+    expect(result.items.map((item) => item.title)).toEqual(["Ball.x.Pit-TENOKE"]);
+    expect(result.total).toBe(1);
+    expect(result.diagnostics.removedNonGameCategoryCount).toBe(2);
+  });
+
+  it("continues fallback searches when earlier attempts return only non-game categories", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
+      async (_indexers, options) => {
+        if (options.query === "Ball.x.Pit-TENOKE" && !options.disableCategoryFilter) {
+          return makeNewznabResponse([
+            {
+              title: "Tiny4k.24.11.07.Harley.Love.Ball.Pit.Bang",
+              link: "http://usenet.example.com/not-a-game",
+              publishDate: "2025-07-25T00:00:00Z",
+              size: 9_420_000_000,
+              grabs: 40,
+              category: ["XXX"],
+              guid: "guid-not-a-game",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+
+        if (options.query === "Ball x Pit") {
+          return makeNewznabResponse([
+            {
+              title: "Ball.x.Pit-TENOKE",
+              link: "http://usenet.example.com/ball-x-pit",
+              publishDate: "2025-10-17T00:00:00Z",
+              size: 1_553_000_000,
+              grabs: 8,
+              category: ["4050"],
+              guid: "guid-ball-x-pit",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+
+        return makeNewznabResponse([]);
+      }
+    );
+
+    const result = await searchAllIndexers({
+      query: "Ball x Pit",
+      xrelSearchReleaseTitles: ["Ball.x.Pit-TENOKE"],
+    });
+
+    expect(result.items.map((item) => item.title)).toEqual(["Ball.x.Pit-TENOKE"]);
+    expect(result.diagnostics.removedNonGameCategoryCount).toBe(1);
+    expect(result.diagnostics.attempts.some((attempt) => attempt.querySource === "title")).toBe(
+      true
+    );
   });
 
   it("should not retry without categories when the caller supplied an explicit category", async () => {
@@ -990,6 +1097,9 @@ describe("buildIndexerSearchQueryAttempts", () => {
       })
     ).toEqual([
       { query: "Control.Ultimate.Edition-CODEX", source: "xrel-release-name" },
+      { query: "Control Ultimate Edition-CODEX", source: "xrel-release-name" },
+      { query: "Control: Ultimate Edition CODEX", source: "xrel-release-name" },
+      { query: "control ultimate edition codex", source: "xrel-release-name" },
       { query: "control ultimate edition", source: "xrel-release-name" },
       { query: "Control: Ultimate Edition", source: "title" },
       { query: "Control", source: "base-title" },
