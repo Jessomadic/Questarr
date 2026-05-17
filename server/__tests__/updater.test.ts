@@ -143,6 +143,19 @@ describe("updater", () => {
     expect(result.release?.prerelease).toBe(true);
   });
 
+  it("keeps the prerelease channel on prereleases even when a newer live release exists", async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValue(
+        mockJsonResponse([githubRelease("v1.3.34"), githubRelease("v1.3.33", { prerelease: true })])
+      );
+
+    const result = await checkForUpdate({ channel: "prerelease" });
+
+    expect(result.release?.tagName).toBe("v1.3.33");
+    expect(result.release?.prerelease).toBe(true);
+  });
+
   it("skips releases without a Questarr Windows installer asset", async () => {
     global.fetch = vi
       .fn()
