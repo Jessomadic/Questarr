@@ -610,7 +610,9 @@ export interface SearchDiagnostics {
   attempts: SearchAttemptDiagnostic[];
   totalBeforeBlacklist?: number;
   blacklistedCount?: number;
+  removedNonGameCategoryCount?: number;
   xrelTrustedReleaseCount?: number;
+  xrelCandidateReleaseCount?: number;
   xrelSearchedReleaseTitles?: string[];
   xrelMatchedReleaseTitles?: string[];
   releaseGroupSearchedTerms?: string[];

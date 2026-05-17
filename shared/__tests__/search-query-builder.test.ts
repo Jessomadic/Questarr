@@ -17,6 +17,13 @@ describe("buildSearchQueriesForTitle", () => {
     ]);
   });
 
+  it("does not broaden acronym subtitles into noisy one-letter base queries", () => {
+    expect(buildSearchQueriesForTitle("R.I.P.: Reincarnation Insurance Program")).toEqual([
+      "R.I.P.: Reincarnation Insurance Program",
+      "r i p reincarnation insurance program",
+    ]);
+  });
+
   it("does not broaden numeric sequel titles", () => {
     expect(buildSearchQueriesForTitle("Dishonored 2")).toEqual(["Dishonored 2"]);
   });

@@ -10,10 +10,12 @@ import {
 import {
   DEFAULT_RELEASE_PROFILE,
   DEFAULT_CUSTOM_FORMATS,
+  classifyIndexerCategories,
   evaluateRelease,
   type CustomFormat,
   type ReleaseDecision,
   type ReleaseProfile,
+  type XrelReleaseMatchInfo,
 } from "../shared/release-profiles.js";
 import type { Indexer } from "../shared/schema.js";
 
@@ -69,9 +71,11 @@ export interface SearchDiagnostics {
   totalBeforeBlacklist?: number;
   blacklistedCount?: number;
   xrelTrustedReleaseCount?: number;
+  xrelCandidateReleaseCount?: number;
   xrelSearchedReleaseTitles?: string[];
   xrelMatchedReleaseTitles?: string[];
   releaseGroupSearchedTerms?: string[];
+  removedNonGameCategoryCount?: number;
   usenetPosterEmailsAreTrusted?: boolean;
   xrelError?: string;
 }
@@ -87,6 +91,8 @@ export interface AggregatedSearchOptions {
   customFormats?: CustomFormat[];
   expectedSize?: number;
   xrelTrustedReleaseTitles?: string[];
+  xrelSearchReleaseTitles?: string[];
+  xrelReleaseMatches?: XrelReleaseMatchInfo[];
 }
 
 export interface AggregatedSearchResults {
@@ -139,7 +145,7 @@ interface SearchQueryAttempt {
   source: SearchQuerySource;
 }
 
-const MAX_XREL_RELEASE_QUERY_ATTEMPTS = 12;
+const MAX_XREL_RELEASE_QUERY_ATTEMPTS = 24;
 const MAX_RELEASE_GROUP_QUERY_ATTEMPTS = 16;
 const QUERY_SOURCE_PRIORITY: Record<SearchQuerySource, number> = {
   "xrel-release-name": 0,
@@ -276,6 +282,31 @@ function addUniqueQueryAttempt(attempts: SearchQueryAttempt[], attempt: SearchQu
   attempts.push(attempt);
 }
 
+function buildXrelReleaseQueryVariants(releaseTitle: string, gameTitle: string): string[] {
+  const variants: string[] = [];
+  const metadata = parseReleaseMetadata(releaseTitle);
+  const group = metadata.group?.trim();
+  const normalizedRelease = normalizeTitle(releaseTitle);
+  const normalizedGame = normalizeTitle(gameTitle);
+
+  const addVariant = (candidate: string | undefined): void => {
+    const cleaned = candidate?.replaceAll(/\s+/g, " ").trim();
+    if (!cleaned) return;
+    if (variants.some((variant) => variant.toLowerCase() === cleaned.toLowerCase())) return;
+    variants.push(cleaned);
+  };
+
+  addVariant(releaseTitle);
+  addVariant(releaseTitle.replaceAll(/[._]+/g, " "));
+  if (group) {
+    addVariant(`${gameTitle} ${group}`);
+    if (normalizedGame) addVariant(`${normalizedGame.replaceAll(" ", ".")}-${group}`);
+  }
+  addVariant(normalizedRelease);
+
+  return variants;
+}
+
 function classifyTitleQueryAttempt(
   query: string,
   originalQuery: string,
@@ -291,20 +322,25 @@ function classifyTitleQueryAttempt(
 export function buildIndexerSearchQueryAttempts(options: {
   query: string;
   xrelTrustedReleaseTitles?: string[];
+  xrelSearchReleaseTitles?: string[];
   customFormats?: CustomFormat[];
 }): SearchQueryAttempt[] {
   const attempts: SearchQueryAttempt[] = [];
-  for (const releaseTitle of options.xrelTrustedReleaseTitles ?? []) {
-    if (
-      attempts.filter((attempt) => attempt.source === "xrel-release-name").length >=
-      MAX_XREL_RELEASE_QUERY_ATTEMPTS
-    ) {
-      break;
+  for (const releaseTitle of options.xrelSearchReleaseTitles ??
+    options.xrelTrustedReleaseTitles ??
+    []) {
+    for (const query of buildXrelReleaseQueryVariants(releaseTitle, options.query)) {
+      if (
+        attempts.filter((attempt) => attempt.source === "xrel-release-name").length >=
+        MAX_XREL_RELEASE_QUERY_ATTEMPTS
+      ) {
+        break;
+      }
+      addUniqueQueryAttempt(attempts, {
+        query,
+        source: "xrel-release-name",
+      });
     }
-    addUniqueQueryAttempt(attempts, {
-      query: releaseTitle,
-      source: "xrel-release-name",
-    });
   }
 
   const titleQueries = buildSearchQueriesForTitle(options.query);
@@ -362,6 +398,10 @@ function annotateAttemptItems(items: SearchItem[], attempt: SearchQueryAttempt):
     querySources: [attempt.source],
     matchedQueries: [attempt.query],
   }));
+}
+
+function hasGameCategorySearchItem(items: SearchItem[]): boolean {
+  return items.some((item) => classifyIndexerCategories(item.category) === "game");
 }
 
 function attemptCategoriesLabel(
@@ -464,20 +504,22 @@ async function runAttemptWithCategoryFallback(
   const scoped = await runAttempt(indexer, attempt, options.category, false, attemptLimit);
   diagnostics.push(scoped.diagnostic);
   errors.push(...scoped.errors);
-  if (scoped.items.length > 0 || scoped.errors.length > 0) {
-    return { items: scoped.items, errors, diagnostics };
+  const collectedItems = [...scoped.items];
+  if (hasGameCategorySearchItem(scoped.items) || scoped.errors.length > 0) {
+    return { items: collectedItems, errors, diagnostics };
   }
 
   if (allowCategoryFallback && !categoryWasExplicit) {
     const broad = await runAttempt(indexer, attempt, undefined, true, attemptLimit);
     diagnostics.push(broad.diagnostic);
     errors.push(...broad.errors);
-    if (broad.items.length > 0 || broad.errors.length > 0) {
-      return { items: broad.items, errors, diagnostics };
+    collectedItems.push(...broad.items);
+    if (hasGameCategorySearchItem(broad.items) || broad.errors.length > 0) {
+      return { items: collectedItems, errors, diagnostics };
     }
   }
 
-  return { items: [], errors, diagnostics };
+  return { items: collectedItems, errors, diagnostics };
 }
 
 async function runBroadAttempt(
@@ -497,6 +539,7 @@ async function searchIndexerWithFallbacks(
 ): Promise<{ items: SearchItem[]; errors: string[]; diagnostics: SearchAttemptDiagnostic[] }> {
   const queryAttempts = buildIndexerSearchQueryAttempts({
     query: options.query,
+    xrelSearchReleaseTitles: options.xrelSearchReleaseTitles,
     xrelTrustedReleaseTitles: options.xrelTrustedReleaseTitles,
     customFormats: options.customFormats,
   });
@@ -526,7 +569,7 @@ async function searchIndexerWithFallbacks(
     if (result.errors.length > 0 && allItems.length === 0) break;
   }
 
-  if (allItems.length > 0) {
+  if (hasGameCategorySearchItem(allItems)) {
     return { items: dedupeSearchItems(allItems), errors: allErrors, diagnostics: allDiagnostics };
   }
 
@@ -558,7 +601,7 @@ async function searchIndexerWithFallbacks(
     if (result.errors.length > 0 && allItems.length === 0) break;
   }
 
-  if (allItems.length > 0) {
+  if (hasGameCategorySearchItem(allItems)) {
     return { items: dedupeSearchItems(allItems), errors: allErrors, diagnostics: allDiagnostics };
   }
 
@@ -576,7 +619,7 @@ async function searchIndexerWithFallbacks(
     if (result.errors.length > 0 && allItems.length === 0) break;
   }
 
-  if (allItems.length > 0) {
+  if (hasGameCategorySearchItem(allItems)) {
     return { items: dedupeSearchItems(allItems), errors: allErrors, diagnostics: allDiagnostics };
   }
 
@@ -590,7 +633,7 @@ async function searchIndexerWithFallbacks(
     allDiagnostics.push(...result.diagnostics);
     allErrors.push(...result.errors);
     allItems.push(...result.items);
-    if (result.items.length > 0 || result.errors.length > 0) break;
+    if (hasGameCategorySearchItem(result.items) || result.errors.length > 0) break;
   }
 
   return { items: dedupeSearchItems(allItems), errors: allErrors, diagnostics: allDiagnostics };
@@ -619,10 +662,14 @@ export async function searchAllIndexers(
   );
 
   const combinedItems = dedupeSearchItems(results.flatMap((result) => result.items));
+  const gameCategoryItems = combinedItems.filter(
+    (item) => classifyIndexerCategories(item.category) === "game"
+  );
+  const removedNonGameCategoryCount = combinedItems.length - gameCategoryItems.length;
   const combinedErrors = Array.from(new Set(results.flatMap((result) => result.errors)));
   const diagnostics = results.flatMap((result) => result.diagnostics);
 
-  for (const item of combinedItems) {
+  for (const item of gameCategoryItems) {
     item.releaseDecision = evaluateRelease(
       {
         title: item.title,
@@ -638,6 +685,7 @@ export async function searchAllIndexers(
         group: item.group,
         expectedSize: options.expectedSize,
         xrelTrustedReleaseTitles: options.xrelTrustedReleaseTitles,
+        xrelReleaseMatches: options.xrelReleaseMatches,
         preferredPlatform:
           options.releaseProfile?.preferredPlatform ?? DEFAULT_RELEASE_PROFILE.preferredPlatform,
       },
@@ -646,30 +694,35 @@ export async function searchAllIndexers(
     );
   }
 
-  combinedItems.sort(searchItemSort);
+  gameCategoryItems.sort(searchItemSort);
   const xrelQueryAttempts = buildIndexerSearchQueryAttempts({
     query: options.query,
+    xrelSearchReleaseTitles: options.xrelSearchReleaseTitles,
     xrelTrustedReleaseTitles: options.xrelTrustedReleaseTitles,
     customFormats: options.customFormats,
   }).filter((attempt) => attempt.source === "xrel-release-name");
   const releaseGroupSearchTerms = getReleaseGroupSearchTerms(options.customFormats ?? []);
   const xrelMatchedReleaseTitles = Array.from(
     new Set(
-      combinedItems
+      gameCategoryItems
         .map((item) => item.releaseDecision?.xrelMatchedRelease)
         .filter((title): title is string => Boolean(title))
     )
   );
 
   return {
-    items: combinedItems.slice(offset, offset + limit),
-    total: combinedItems.length,
+    items: gameCategoryItems.slice(offset, offset + limit),
+    total: gameCategoryItems.length,
     offset,
     errors: combinedErrors,
     diagnostics: {
       attempts: diagnostics,
+      removedNonGameCategoryCount,
       ...(options.xrelTrustedReleaseTitles
         ? { xrelTrustedReleaseCount: options.xrelTrustedReleaseTitles.length }
+        : {}),
+      ...(options.xrelSearchReleaseTitles
+        ? { xrelCandidateReleaseCount: options.xrelSearchReleaseTitles.length }
         : {}),
       ...(xrelQueryAttempts.length > 0
         ? { xrelSearchedReleaseTitles: xrelQueryAttempts.map((attempt) => attempt.query) }

@@ -179,7 +179,15 @@ const storageCache = {
 const XREL_SCORING_CACHE_TTL_MS = 10 * 60 * 1000;
 const xrelScoringCache = new Map<
   string,
-  { expiresAt: number; value: Promise<{ titles: string[]; error?: string }> }
+  {
+    expiresAt: number;
+    value: Promise<{
+      trustedTitles: string[];
+      searchTitles: string[];
+      releaseMatches: Array<{ title: string; trusted: boolean; nukeReason?: string }>;
+      error?: string;
+    }>;
+  }
 >();
 
 function xrelReleaseMatchesGame(release: XrelReleaseListItem, gameTitle: string): boolean {
@@ -193,43 +201,110 @@ function xrelReleaseMatchesGame(release: XrelReleaseListItem, gameTitle: string)
   return extInfoMatch === "exact" || extInfoMatch === "contains";
 }
 
-function uniqueReleaseTitles(releases: XrelReleaseListItem[], gameTitle: string): string[] {
+function xrelReleaseIsNuked(release: XrelReleaseListItem): boolean {
+  return Boolean(
+    release.nukeReason?.trim() ||
+    release.flags?.nuke_rls ||
+    release.flags?.nuked ||
+    release.flags?.is_nuked
+  );
+}
+
+function xrelNukeReasonAllowsTrust(release: XrelReleaseListItem): boolean {
+  const reason = release.nukeReason?.trim();
+  if (!reason) return false;
+  return /\bmislabeled[.\s_-]*early[.\s_-]*access\b/i.test(reason);
+}
+
+function xrelReleaseCanBeTrusted(release: XrelReleaseListItem): boolean {
+  return !xrelReleaseIsNuked(release) || xrelNukeReasonAllowsTrust(release);
+}
+
+function uniqueXrelReleaseMatches(
+  releases: XrelReleaseListItem[],
+  gameTitle: string,
+  preferredPlatform: string | null | undefined
+): Array<{ title: string; trusted: boolean; nukeReason?: string }> {
   const seen = new Set<string>();
-  const titles: string[] = [];
+  const matches: Array<{
+    title: string;
+    trusted: boolean;
+    nukeReason?: string;
+    time: number;
+    categoryPriority: number;
+  }> = [];
 
   for (const release of releases) {
-    if (release.flags?.nuke_rls) continue;
     if (!release.dirname) continue;
     if (!xrelReleaseMatchesGame(release, gameTitle)) continue;
+    if (preferredPlatform) {
+      const metadata = parseReleaseMetadata(release.dirname);
+      if (!matchesPlatformFilter(metadata.platform, preferredPlatform)) continue;
+    }
 
     const normalized = normalizeTitle(release.dirname);
     if (!normalized || seen.has(normalized)) continue;
     seen.add(normalized);
-    titles.push(release.dirname);
+    const { category: releaseCategory } = categorizeDownload(release.dirname);
+    matches.push({
+      title: release.dirname,
+      trusted: xrelReleaseCanBeTrusted(release),
+      time: release.time,
+      categoryPriority:
+        releaseCategory === "main"
+          ? 0
+          : releaseCategory === "update"
+            ? 1
+            : releaseCategory === "dlc"
+              ? 2
+              : 3,
+      ...(release.nukeReason?.trim() ? { nukeReason: release.nukeReason.trim() } : {}),
+    });
   }
 
-  return titles;
+  return matches
+    .sort((a, b) => a.categoryPriority - b.categoryPriority || b.time - a.time)
+    .map(({ title, trusted, nukeReason }) => ({
+      title,
+      trusted,
+      ...(nukeReason ? { nukeReason } : {}),
+    }));
 }
 
 async function getXrelTrustedReleaseTitlesForScoring(
   query: string,
-  baseUrl: string
-): Promise<{ titles: string[]; error?: string }> {
+  baseUrl: string,
+  preferredPlatform: string | null | undefined
+): Promise<{
+  trustedTitles: string[];
+  searchTitles: string[];
+  releaseMatches: Array<{ title: string; trusted: boolean; nukeReason?: string }>;
+  error?: string;
+}> {
   const trimmed = query.trim();
-  if (!trimmed) return { titles: [] };
+  if (!trimmed) return { trustedTitles: [], searchTitles: [], releaseMatches: [] };
 
-  const cacheKey = `${baseUrl}|${normalizeTitle(trimmed)}`;
+  const cacheKey = `${baseUrl}|${normalizeTitle(trimmed)}|${preferredPlatform ?? "any"}`;
   const now = Date.now();
   const cached = xrelScoringCache.get(cacheKey);
   if (cached && cached.expiresAt > now) return cached.value;
 
   const value = xrelClient
     .searchReleases(trimmed, { scene: true, p2p: true, limit: 100, baseUrl })
-    .then((releases) => ({ titles: uniqueReleaseTitles(releases, trimmed) }))
+    .then((releases) => {
+      const releaseMatches = uniqueXrelReleaseMatches(releases, trimmed, preferredPlatform);
+      return {
+        trustedTitles: releaseMatches
+          .filter((release) => release.trusted)
+          .map((release) => release.title),
+        searchTitles: releaseMatches.map((release) => release.title),
+        releaseMatches,
+      };
+    })
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : "Unknown xREL lookup error";
       routesLogger.warn({ error, query: trimmed }, "xREL PreDB scoring lookup failed");
-      return { titles: [], error: message };
+      return { trustedTitles: [], searchTitles: [], releaseMatches: [], error: message };
     });
 
   xrelScoringCache.set(cacheKey, { expiresAt: now + XREL_SCORING_CACHE_TTL_MS, value });
@@ -446,7 +521,11 @@ async function handleAggregatedIndexerSearch(req: Request, res: Response) {
       (await storage.getSystemConfig("xrel_api_base"))?.trim() ||
       process.env.XREL_API_BASE ||
       DEFAULT_XREL_BASE;
-    const xrelTrust = await getXrelTrustedReleaseTitlesForScoring(searchTitle, xrelBaseUrl);
+    const xrelTrust = await getXrelTrustedReleaseTitlesForScoring(
+      searchTitle,
+      xrelBaseUrl,
+      releaseProfile.preferredPlatform
+    );
 
     const { items, total, errors, diagnostics } = await searchAllIndexers({
       query: query.trim(),
@@ -459,7 +538,9 @@ async function handleAggregatedIndexerSearch(req: Request, res: Response) {
         expectedSize != null && Number.isFinite(expectedSize) && expectedSize > 0
           ? expectedSize
           : undefined,
-      xrelTrustedReleaseTitles: xrelTrust.titles,
+      xrelTrustedReleaseTitles: xrelTrust.trustedTitles,
+      xrelSearchReleaseTitles: xrelTrust.searchTitles,
+      xrelReleaseMatches: xrelTrust.releaseMatches,
       releaseProfile,
       customFormats,
     });
@@ -507,7 +588,8 @@ async function handleAggregatedIndexerSearch(req: Request, res: Response) {
         ...diagnostics,
         totalBeforeBlacklist: total,
         blacklistedCount,
-        xrelTrustedReleaseCount: xrelTrust.titles.length,
+        xrelTrustedReleaseCount: xrelTrust.trustedTitles.length,
+        xrelCandidateReleaseCount: xrelTrust.searchTitles.length,
         ...(xrelTrust.error ? { xrelError: xrelTrust.error } : {}),
       },
       errors: errors.length > 0 ? errors : undefined,

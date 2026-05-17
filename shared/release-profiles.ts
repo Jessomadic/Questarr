@@ -77,6 +77,14 @@ export interface ReleaseDecision {
   titleMatch: ReleaseTitleMatch;
   sizeDeltaPercent?: number;
   xrelMatchedRelease?: string;
+  xrelCandidateRelease?: string;
+  xrelNukeReason?: string;
+}
+
+export interface XrelReleaseMatchInfo {
+  title: string;
+  trusted: boolean;
+  nukeReason?: string;
 }
 
 export interface EvaluateReleaseInput {
@@ -94,6 +102,7 @@ export interface EvaluateReleaseInput {
   preferredPlatform?: string | null;
   expectedSize?: number;
   xrelTrustedReleaseTitles?: string[];
+  xrelReleaseMatches?: XrelReleaseMatchInfo[];
 }
 
 type ScoreAccumulator = Pick<ReleaseDecision, "matchedFormats"> & { score: number };
@@ -458,6 +467,16 @@ function findXrelTrustedReleaseMatch(
   );
 }
 
+function findXrelReleaseInfoMatch(
+  title: string,
+  releaseMatches: XrelReleaseMatchInfo[] | undefined
+): XrelReleaseMatchInfo | undefined {
+  if (!releaseMatches?.length) return undefined;
+  const normalizedTitle = normalizeTitle(title);
+  if (!normalizedTitle) return undefined;
+  return releaseMatches.find((release) => normalizeTitle(release.title) === normalizedTitle);
+}
+
 const GAME_CATEGORY_LABEL_PATTERN = /\b(?:game|games)\b/i;
 const NON_GAME_CATEGORY_LABEL_PATTERN =
   /\b(?:app|apps|application|applications|audio|book|books|ebook|ebooks|movie|movies|music|software|tv|manual|manuals|trainer|trainers|xxx|adult)\b/i;
@@ -683,6 +702,7 @@ export function evaluateRelease(
     input.title,
     input.xrelTrustedReleaseTitles
   );
+  const xrelReleaseMatch = findXrelReleaseInfoMatch(input.title, input.xrelReleaseMatches);
   const rejectionReasons: string[] = [];
   const decision = {
     score: 0,
@@ -798,6 +818,11 @@ export function evaluateRelease(
     }
   }
 
+  const titleHardRejected = titleMatch === "mismatch" || titleMatch === "ambiguous-title";
+  if (titleHardRejected) {
+    decision.score = Math.min(decision.score, -100);
+  }
+
   const hardRejected = rejectionReasons.some(
     (reason) =>
       reason === "Release title does not match the game title" ||
@@ -826,5 +851,7 @@ export function evaluateRelease(
     titleMatch,
     ...(sizeDeltaPercent != null ? { sizeDeltaPercent } : {}),
     ...(xrelMatchedRelease ? { xrelMatchedRelease } : {}),
+    ...(xrelReleaseMatch ? { xrelCandidateRelease: xrelReleaseMatch.title } : {}),
+    ...(xrelReleaseMatch?.nukeReason ? { xrelNukeReason: xrelReleaseMatch.nukeReason } : {}),
   };
 }

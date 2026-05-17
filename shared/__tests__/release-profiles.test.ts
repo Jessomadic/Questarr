@@ -60,6 +60,7 @@ describe("release profile evaluation", () => {
     });
 
     expect(decision.accepted).toBe(false);
+    expect(decision.score).toBeLessThanOrEqual(-100);
     expect(decision.rejectionReasons).toContain("Release title does not match the game title");
   });
 
@@ -320,6 +321,28 @@ describe("release profile evaluation", () => {
     expect(boosted.score).toBe(base.score + 125);
     expect(boosted.matchedFormats).toContain("xREL PreDB match");
     expect(boosted.xrelMatchedRelease).toBe("Test.Game-CODEX");
+  });
+
+  it("surfaces xREL nuke reasons for exact release-name matches", () => {
+    const decision = evaluateRelease({
+      title: "R.I.P.Reincarnation.Insurance.Program-SKIDROW",
+      gameTitle: "R.I.P.: Reincarnation Insurance Program",
+      category: ["4050"],
+      downloadType: "usenet",
+      grabs: 10,
+      xrelTrustedReleaseTitles: ["R.I.P.Reincarnation.Insurance.Program-SKIDROW"],
+      xrelReleaseMatches: [
+        {
+          title: "R.I.P.Reincarnation.Insurance.Program-SKIDROW",
+          trusted: true,
+          nukeReason: "mislabeled.early.access",
+        },
+      ],
+    });
+
+    expect(decision.xrelMatchedRelease).toBe("R.I.P.Reincarnation.Insurance.Program-SKIDROW");
+    expect(decision.xrelCandidateRelease).toBe("R.I.P.Reincarnation.Insurance.Program-SKIDROW");
+    expect(decision.xrelNukeReason).toBe("mislabeled.early.access");
   });
 
   it("does not boost non-exact xREL PreDB release-name matches", () => {
