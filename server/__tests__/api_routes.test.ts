@@ -1802,6 +1802,17 @@ describe("API Routes - Extended Coverage", () => {
           time: 3,
           group_name: "NUKED",
           source: "scene",
+          nukeReason: "bad.crack",
+          flags: { nuke_rls: true },
+        },
+        {
+          id: "xrel-4",
+          dirname: "Test.Game-SKIDROW",
+          link_href: "https://www.xrel.to/release/4.html",
+          time: 4,
+          group_name: "SKiDROW",
+          source: "scene",
+          nukeReason: "mislabeled.early.access",
           flags: { nuke_rls: true },
         },
       ]);
@@ -1819,10 +1830,12 @@ describe("API Routes - Extended Coverage", () => {
         expect.objectContaining({
           query: "Test Game",
           gameTitle: "Test Game",
-          xrelTrustedReleaseTitles: ["Test.Game-CODEX"],
+          xrelTrustedReleaseTitles: ["Test.Game-CODEX", "Test.Game-SKIDROW"],
+          xrelSearchReleaseTitles: ["Test.Game-CODEX", "Test.Game-NUKED", "Test.Game-SKIDROW"],
         })
       );
-      expect(response.body.diagnostics.xrelTrustedReleaseCount).toBe(1);
+      expect(response.body.diagnostics.xrelTrustedReleaseCount).toBe(2);
+      expect(response.body.diagnostics.xrelCandidateReleaseCount).toBe(3);
     });
 
     it("should filter blacklisted releases when gameId belongs to user", async () => {

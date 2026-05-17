@@ -69,6 +69,7 @@ export interface SearchDiagnostics {
   totalBeforeBlacklist?: number;
   blacklistedCount?: number;
   xrelTrustedReleaseCount?: number;
+  xrelCandidateReleaseCount?: number;
   xrelSearchedReleaseTitles?: string[];
   xrelMatchedReleaseTitles?: string[];
   releaseGroupSearchedTerms?: string[];
@@ -87,6 +88,7 @@ export interface AggregatedSearchOptions {
   customFormats?: CustomFormat[];
   expectedSize?: number;
   xrelTrustedReleaseTitles?: string[];
+  xrelSearchReleaseTitles?: string[];
 }
 
 export interface AggregatedSearchResults {
@@ -291,10 +293,13 @@ function classifyTitleQueryAttempt(
 export function buildIndexerSearchQueryAttempts(options: {
   query: string;
   xrelTrustedReleaseTitles?: string[];
+  xrelSearchReleaseTitles?: string[];
   customFormats?: CustomFormat[];
 }): SearchQueryAttempt[] {
   const attempts: SearchQueryAttempt[] = [];
-  for (const releaseTitle of options.xrelTrustedReleaseTitles ?? []) {
+  for (const releaseTitle of options.xrelSearchReleaseTitles ??
+    options.xrelTrustedReleaseTitles ??
+    []) {
     if (
       attempts.filter((attempt) => attempt.source === "xrel-release-name").length >=
       MAX_XREL_RELEASE_QUERY_ATTEMPTS
@@ -497,6 +502,7 @@ async function searchIndexerWithFallbacks(
 ): Promise<{ items: SearchItem[]; errors: string[]; diagnostics: SearchAttemptDiagnostic[] }> {
   const queryAttempts = buildIndexerSearchQueryAttempts({
     query: options.query,
+    xrelSearchReleaseTitles: options.xrelSearchReleaseTitles,
     xrelTrustedReleaseTitles: options.xrelTrustedReleaseTitles,
     customFormats: options.customFormats,
   });
@@ -649,6 +655,7 @@ export async function searchAllIndexers(
   combinedItems.sort(searchItemSort);
   const xrelQueryAttempts = buildIndexerSearchQueryAttempts({
     query: options.query,
+    xrelSearchReleaseTitles: options.xrelSearchReleaseTitles,
     xrelTrustedReleaseTitles: options.xrelTrustedReleaseTitles,
     customFormats: options.customFormats,
   }).filter((attempt) => attempt.source === "xrel-release-name");
@@ -670,6 +677,9 @@ export async function searchAllIndexers(
       attempts: diagnostics,
       ...(options.xrelTrustedReleaseTitles
         ? { xrelTrustedReleaseCount: options.xrelTrustedReleaseTitles.length }
+        : {}),
+      ...(options.xrelSearchReleaseTitles
+        ? { xrelCandidateReleaseCount: options.xrelSearchReleaseTitles.length }
         : {}),
       ...(xrelQueryAttempts.length > 0
         ? { xrelSearchedReleaseTitles: xrelQueryAttempts.map((attempt) => attempt.query) }

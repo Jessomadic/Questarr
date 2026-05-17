@@ -26,6 +26,22 @@ function addUniqueSearchQuery(queries: string[], candidate: string): void {
   queries.push(cleaned);
 }
 
+function isUnsafeBaseTitleQuery(candidate: string, originalTitle: string): boolean {
+  const normalizedCandidate = normalizeTitle(candidate);
+  const normalizedOriginal = normalizeTitle(originalTitle);
+  if (!normalizedCandidate || normalizedCandidate === normalizedOriginal) return false;
+
+  const compact = normalizedCandidate.replaceAll(" ", "");
+  const tokens = normalizedCandidate.split(" ").filter(Boolean);
+  const meaningfulTokens = tokens.filter((token) => token.length > 1 || /^\d+$/.test(token));
+
+  if (compact.length < 4) return true;
+  if (tokens.length > 1 && tokens.every((token) => token.length === 1)) return true;
+  if (meaningfulTokens.length === 0) return true;
+
+  return false;
+}
+
 /**
  * Builds conservative indexer search attempts for a game title.
  * The first query always preserves the user's/game's exact title; later attempts
@@ -38,10 +54,14 @@ export function buildSearchQueriesForTitle(title: string): string[] {
   addUniqueSearchQuery(queries, normalizeTitle(trimmed));
 
   const colonBase = trimmed.split(/\s*:\s*/)[0];
-  if (colonBase && colonBase !== trimmed) addUniqueSearchQuery(queries, colonBase);
+  if (colonBase && colonBase !== trimmed && !isUnsafeBaseTitleQuery(colonBase, trimmed)) {
+    addUniqueSearchQuery(queries, colonBase);
+  }
 
   const dashBase = trimmed.split(/\s+-\s+/)[0];
-  if (dashBase && dashBase !== trimmed) addUniqueSearchQuery(queries, dashBase);
+  if (dashBase && dashBase !== trimmed && !isUnsafeBaseTitleQuery(dashBase, trimmed)) {
+    addUniqueSearchQuery(queries, dashBase);
+  }
 
   const editionBase = trimmed.replace(
     /\s+(?:complete|deluxe|ultimate|gold|goty|game of the year|definitive|remastered|remake)\s+edition$/i,

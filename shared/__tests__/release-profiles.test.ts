@@ -60,6 +60,7 @@ describe("release profile evaluation", () => {
     });
 
     expect(decision.accepted).toBe(false);
+    expect(decision.score).toBeLessThanOrEqual(-100);
     expect(decision.rejectionReasons).toContain("Release title does not match the game title");
   });
 

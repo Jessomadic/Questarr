@@ -75,6 +75,7 @@ export interface XrelSceneRelease {
   link_href: string;
   time: number | string;
   group_name: string;
+  nuke_reason?: string;
   size?: { number: number; unit: string };
   num_ratings?: number;
   ext_info?: XrelExtInfo;
@@ -124,6 +125,7 @@ export interface XrelReleaseListItem {
   source: "scene" | "p2p";
   category?: string;
   categoryId?: string;
+  nukeReason?: string;
   comments?: number;
   numRatings?: number;
   flags?: Record<string, boolean>;
@@ -196,6 +198,7 @@ function mapSceneRelease(r: XrelSceneRelease): XrelReleaseListItem {
     group_name: r.group_name,
     sizeMb: r.size?.number,
     sizeUnit: r.size?.unit,
+    nukeReason: r.nuke_reason,
     ext_info: r.ext_info
       ? {
           ...r.ext_info,

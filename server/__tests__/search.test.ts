@@ -179,7 +179,7 @@ describe("Search Module - searchAllIndexers", () => {
     vi.mocked(torznabClient.searchMultipleIndexers).mockResolvedValue(
       makeTorznabResponse([
         {
-          title: "Torrent Game",
+          title: "Test.Game-TORR",
           link: "http://torrent.example.com/download",
           pubDate: "2024-01-01T00:00:00Z",
           size: 1000000,
@@ -195,7 +195,7 @@ describe("Search Module - searchAllIndexers", () => {
     vi.mocked(newznabClient.searchMultipleIndexers).mockResolvedValue(
       makeNewznabResponse([
         {
-          title: "Usenet Game",
+          title: "Test.Game-USNT",
           link: "http://usenet.example.com/nzb",
           publishDate: "2024-01-02T00:00:00Z",
           size: 2000000,
@@ -409,6 +409,51 @@ describe("Search Module - searchAllIndexers", () => {
     expect(result.diagnostics.xrelMatchedReleaseTitles).toEqual(["Rare.Game-CODEX"]);
   });
 
+  it("searches xREL candidate release names even when they are not trusted boosts", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
+      async (_indexers, options) => {
+        if (options.query === "R.I.P.Reincarnation.Insurance.Program-SKIDROW") {
+          return makeNewznabResponse([
+            {
+              title: "R.I.P.Reincarnation.Insurance.Program-SKIDROW",
+              link: "http://usenet.example.com/rip-skidrow",
+              publishDate: "2026-01-26T00:00:00Z",
+              size: 7334 * 1024 * 1024,
+              grabs: 5,
+              category: ["4050"],
+              guid: "guid-rip-skidrow",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+        return makeNewznabResponse([]);
+      }
+    );
+
+    const result = await searchAllIndexers({
+      query: "R.I.P.: Reincarnation Insurance Program",
+      xrelTrustedReleaseTitles: [],
+      xrelSearchReleaseTitles: ["R.I.P.Reincarnation.Insurance.Program-SKIDROW"],
+    });
+
+    expect(newznabClient.searchMultipleIndexers).toHaveBeenCalledWith(
+      [expect.objectContaining({ name: "Newznab Indexer" })],
+      expect.objectContaining({ query: "R.I.P.Reincarnation.Insurance.Program-SKIDROW" })
+    );
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      title: "R.I.P.Reincarnation.Insurance.Program-SKIDROW",
+      querySource: "xrel-release-name",
+    });
+    expect(result.items[0].releaseDecision?.matchedFormats).not.toContain("xREL PreDB match");
+    expect(result.diagnostics.xrelCandidateReleaseCount).toBe(1);
+    expect(result.diagnostics.xrelSearchedReleaseTitles).toEqual([
+      "R.I.P.Reincarnation.Insurance.Program-SKIDROW",
+    ]);
+  });
+
   it("should search xREL release names before title queries and skip broad search when trusted results exist", async () => {
     vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
     vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
@@ -609,6 +654,36 @@ describe("Search Module - searchAllIndexers", () => {
       query: "Far Far West",
       categories: null,
     });
+  });
+
+  it("keeps title-mismatch hard rejects from carrying positive-looking scores", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockResolvedValue(
+      makeNewznabResponse([
+        {
+          title: "Whirlight.No.Time.To.Trip-RUNE",
+          link: "http://usenet.example.com/wrong-game",
+          publishDate: "2026-05-15T00:00:00Z",
+          size: 11_370_000_000,
+          grabs: 12,
+          category: ["4050"],
+          guid: "guid-wrong-game",
+          indexerId: "newznab-1",
+          indexerName: "Newznab Indexer",
+        },
+      ])
+    );
+
+    const result = await searchAllIndexers({
+      query: "R.I.P.: Reincarnation Insurance Program",
+    });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].releaseDecision).toMatchObject({
+      accepted: false,
+      titleMatch: "mismatch",
+    });
+    expect(result.items[0].releaseDecision?.score).toBeLessThanOrEqual(-100);
   });
 
   it("should aggregate errors from indexers", async () => {

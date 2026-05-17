@@ -36,6 +36,7 @@ describe("xREL Client", () => {
             link_href: "/release/123.html",
             time: 1600000000,
             group_name: "GROUP",
+            nuke_reason: "mislabeled",
             size: { number: 1024, unit: "MB" },
             ext_info: {
               type: "master_game",
@@ -84,6 +85,7 @@ describe("xREL Client", () => {
         link_href: "https://www.xrel.to/release/123.html",
         time: 1600000000,
         group_name: "GROUP",
+        nukeReason: "mislabeled",
         sizeMb: 1024,
         sizeUnit: "MB",
         ext_info: {

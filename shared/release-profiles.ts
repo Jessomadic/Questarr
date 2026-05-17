@@ -798,6 +798,11 @@ export function evaluateRelease(
     }
   }
 
+  const titleHardRejected = titleMatch === "mismatch" || titleMatch === "ambiguous-title";
+  if (titleHardRejected) {
+    decision.score = Math.min(decision.score, -100);
+  }
+
   const hardRejected = rejectionReasons.some(
     (reason) =>
       reason === "Release title does not match the game title" ||

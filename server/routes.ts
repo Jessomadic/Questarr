@@ -179,7 +179,10 @@ const storageCache = {
 const XREL_SCORING_CACHE_TTL_MS = 10 * 60 * 1000;
 const xrelScoringCache = new Map<
   string,
-  { expiresAt: number; value: Promise<{ titles: string[]; error?: string }> }
+  {
+    expiresAt: number;
+    value: Promise<{ trustedTitles: string[]; searchTitles: string[]; error?: string }>;
+  }
 >();
 
 function xrelReleaseMatchesGame(release: XrelReleaseListItem, gameTitle: string): boolean {
@@ -193,12 +196,35 @@ function xrelReleaseMatchesGame(release: XrelReleaseListItem, gameTitle: string)
   return extInfoMatch === "exact" || extInfoMatch === "contains";
 }
 
-function uniqueReleaseTitles(releases: XrelReleaseListItem[], gameTitle: string): string[] {
+function xrelReleaseIsNuked(release: XrelReleaseListItem): boolean {
+  return Boolean(
+    release.nukeReason?.trim() ||
+    release.flags?.nuke_rls ||
+    release.flags?.nuked ||
+    release.flags?.is_nuked
+  );
+}
+
+function xrelNukeReasonAllowsTrust(release: XrelReleaseListItem): boolean {
+  const reason = release.nukeReason?.trim();
+  if (!reason) return false;
+  return /\bmislabeled[.\s_-]*early[.\s_-]*access\b/i.test(reason);
+}
+
+function xrelReleaseCanBeTrusted(release: XrelReleaseListItem): boolean {
+  return !xrelReleaseIsNuked(release) || xrelNukeReasonAllowsTrust(release);
+}
+
+function uniqueReleaseTitles(
+  releases: XrelReleaseListItem[],
+  gameTitle: string,
+  options: { includeNuked: boolean }
+): string[] {
   const seen = new Set<string>();
   const titles: string[] = [];
 
   for (const release of releases) {
-    if (release.flags?.nuke_rls) continue;
+    if (!options.includeNuked && !xrelReleaseCanBeTrusted(release)) continue;
     if (!release.dirname) continue;
     if (!xrelReleaseMatchesGame(release, gameTitle)) continue;
 
@@ -214,9 +240,9 @@ function uniqueReleaseTitles(releases: XrelReleaseListItem[], gameTitle: string)
 async function getXrelTrustedReleaseTitlesForScoring(
   query: string,
   baseUrl: string
-): Promise<{ titles: string[]; error?: string }> {
+): Promise<{ trustedTitles: string[]; searchTitles: string[]; error?: string }> {
   const trimmed = query.trim();
-  if (!trimmed) return { titles: [] };
+  if (!trimmed) return { trustedTitles: [], searchTitles: [] };
 
   const cacheKey = `${baseUrl}|${normalizeTitle(trimmed)}`;
   const now = Date.now();
@@ -225,11 +251,14 @@ async function getXrelTrustedReleaseTitlesForScoring(
 
   const value = xrelClient
     .searchReleases(trimmed, { scene: true, p2p: true, limit: 100, baseUrl })
-    .then((releases) => ({ titles: uniqueReleaseTitles(releases, trimmed) }))
+    .then((releases) => ({
+      trustedTitles: uniqueReleaseTitles(releases, trimmed, { includeNuked: false }),
+      searchTitles: uniqueReleaseTitles(releases, trimmed, { includeNuked: true }),
+    }))
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : "Unknown xREL lookup error";
       routesLogger.warn({ error, query: trimmed }, "xREL PreDB scoring lookup failed");
-      return { titles: [], error: message };
+      return { trustedTitles: [], searchTitles: [], error: message };
     });
 
   xrelScoringCache.set(cacheKey, { expiresAt: now + XREL_SCORING_CACHE_TTL_MS, value });
@@ -459,7 +488,8 @@ async function handleAggregatedIndexerSearch(req: Request, res: Response) {
         expectedSize != null && Number.isFinite(expectedSize) && expectedSize > 0
           ? expectedSize
           : undefined,
-      xrelTrustedReleaseTitles: xrelTrust.titles,
+      xrelTrustedReleaseTitles: xrelTrust.trustedTitles,
+      xrelSearchReleaseTitles: xrelTrust.searchTitles,
       releaseProfile,
       customFormats,
     });
@@ -507,7 +537,8 @@ async function handleAggregatedIndexerSearch(req: Request, res: Response) {
         ...diagnostics,
         totalBeforeBlacklist: total,
         blacklistedCount,
-        xrelTrustedReleaseCount: xrelTrust.titles.length,
+        xrelTrustedReleaseCount: xrelTrust.trustedTitles.length,
+        xrelCandidateReleaseCount: xrelTrust.searchTitles.length,
         ...(xrelTrust.error ? { xrelError: xrelTrust.error } : {}),
       },
       errors: errors.length > 0 ? errors : undefined,

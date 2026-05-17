@@ -611,6 +611,7 @@ export interface SearchDiagnostics {
   totalBeforeBlacklist?: number;
   blacklistedCount?: number;
   xrelTrustedReleaseCount?: number;
+  xrelCandidateReleaseCount?: number;
   xrelSearchedReleaseTitles?: string[];
   xrelMatchedReleaseTitles?: string[];
   releaseGroupSearchedTerms?: string[];
