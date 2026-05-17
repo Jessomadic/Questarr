@@ -37,8 +37,8 @@ export default function SetupPage() {
   // const [_, setLocation] = useLocation();
 
   const { data: config, isLoading: isLoadingConfig } = useQuery({
-    queryKey: ["config"],
-    queryFn: () => apiRequest("GET", "/api/config").then((res) => res.json()),
+    queryKey: ["/api/auth/status"],
+    queryFn: () => apiRequest("GET", "/api/auth/status").then((res) => res.json()),
   });
 
   const setupSchema = useMemo(() => {
