@@ -277,14 +277,6 @@ export function buildIndexerSearchQueryAttempts(options: {
   xrelTrustedReleaseTitles?: string[];
 }): SearchQueryAttempt[] {
   const attempts: SearchQueryAttempt[] = [];
-  const titleQueries = buildSearchQueriesForTitle(options.query);
-  titleQueries.forEach((query, index) => {
-    addUniqueQueryAttempt(attempts, {
-      query,
-      source: classifyTitleQueryAttempt(query, options.query, index),
-    });
-  });
-
   for (const releaseTitle of options.xrelTrustedReleaseTitles ?? []) {
     if (
       attempts.filter((attempt) => attempt.source === "xrel-release-name").length >=
@@ -297,6 +289,14 @@ export function buildIndexerSearchQueryAttempts(options: {
       source: "xrel-release-name",
     });
   }
+
+  const titleQueries = buildSearchQueriesForTitle(options.query);
+  titleQueries.forEach((query, index) => {
+    addUniqueQueryAttempt(attempts, {
+      query,
+      source: classifyTitleQueryAttempt(query, options.query, index),
+    });
+  });
 
   return attempts;
 }
@@ -436,20 +436,24 @@ async function searchIndexerWithFallbacks(
   const allErrors: string[] = [];
   const allItems: SearchItem[] = [];
 
-  for (const attempt of titleAttempts) {
-    const result = await runAttemptWithCategoryFallback(indexer, attempt, options, attemptLimit);
-    allDiagnostics.push(...result.diagnostics);
-    allErrors.push(...result.errors);
-    allItems.push(...result.items);
-    if (result.items.length > 0 || result.errors.length > 0) break;
-  }
-
   for (const attempt of xrelAttempts) {
     const result = await runAttemptWithCategoryFallback(indexer, attempt, options, attemptLimit);
     allDiagnostics.push(...result.diagnostics);
     allErrors.push(...result.errors);
     allItems.push(...result.items);
     if (result.errors.length > 0 && allItems.length === 0) break;
+  }
+
+  if (allItems.length > 0) {
+    return { items: dedupeSearchItems(allItems), errors: allErrors, diagnostics: allDiagnostics };
+  }
+
+  for (const attempt of titleAttempts) {
+    const result = await runAttemptWithCategoryFallback(indexer, attempt, options, attemptLimit);
+    allDiagnostics.push(...result.diagnostics);
+    allErrors.push(...result.errors);
+    allItems.push(...result.items);
+    if (result.items.length > 0 || result.errors.length > 0) break;
   }
 
   return { items: dedupeSearchItems(allItems), errors: allErrors, diagnostics: allDiagnostics };

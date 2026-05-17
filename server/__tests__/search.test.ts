@@ -405,7 +405,7 @@ describe("Search Module - searchAllIndexers", () => {
     expect(result.diagnostics.xrelMatchedReleaseTitles).toEqual(["Rare.Game-CODEX"]);
   });
 
-  it("should search xREL release names even when the title query returns results", async () => {
+  it("should search xREL release names before title queries and skip broad search when trusted results exist", async () => {
     vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
     vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
       async (_indexers, options) => {
@@ -448,29 +448,30 @@ describe("Search Module - searchAllIndexers", () => {
       xrelTrustedReleaseTitles: ["Test.Game-CODEX"],
     });
 
-    expect(result.items.map((item) => item.title)).toEqual([
-      "Test.Game-CODEX",
-      "Test Game PC-RANDOM",
+    expect(result.items.map((item) => item.title)).toEqual(["Test.Game-CODEX"]);
+    expect(result.diagnostics.attempts.map((attempt) => attempt.querySource)).toEqual([
+      "xrel-release-name",
     ]);
-    expect(result.diagnostics.attempts.map((attempt) => attempt.querySource)).toContain(
-      "xrel-release-name"
+    expect(newznabClient.searchMultipleIndexers).not.toHaveBeenCalledWith(
+      [expect.objectContaining({ name: "Newznab Indexer" })],
+      expect.objectContaining({ query: "test game" })
     );
   });
 
-  it("should merge duplicate results found by title and xREL release-name queries", async () => {
+  it("should fall back to title queries when xREL release-name searches return no results", async () => {
     vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
     vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
       async (_indexers, options) => {
-        if (options.query === "test game" || options.query === "Test.Game-CODEX") {
+        if (options.query === "test game") {
           return makeNewznabResponse([
             {
-              title: "Test.Game-CODEX",
-              link: "http://usenet.example.com/codex",
+              title: "Test Game PC-RANDOM",
+              link: "http://usenet.example.com/random",
               publishDate: "2024-01-01T00:00:00Z",
               size: 2000000,
               grabs: 5,
               category: ["4050"],
-              guid: "same-guid",
+              guid: "guid-random",
               indexerId: "newznab-1",
               indexerName: "Newznab Indexer",
             },
@@ -486,9 +487,13 @@ describe("Search Module - searchAllIndexers", () => {
     });
 
     expect(result.items).toHaveLength(1);
-    expect(result.items[0].querySource).toBe("xrel-release-name");
-    expect(result.items[0].querySources).toEqual(["title", "xrel-release-name"]);
-    expect(result.items[0].matchedQueries).toEqual(["test game", "Test.Game-CODEX"]);
+    expect(result.items[0].querySource).toBe("title");
+    expect(result.items[0].title).toBe("Test Game PC-RANDOM");
+    expect(result.diagnostics.attempts.map((attempt) => attempt.querySource)).toEqual([
+      "xrel-release-name",
+      "xrel-release-name",
+      "title",
+    ]);
   });
 
   it("should aggregate errors from indexers", async () => {
@@ -762,17 +767,17 @@ describe("Search Module - searchAllIndexers", () => {
 });
 
 describe("buildIndexerSearchQueryAttempts", () => {
-  it("appends deduplicated xREL release-name attempts after title attempts", () => {
+  it("prepends deduplicated xREL release-name attempts before title attempts", () => {
     expect(
       buildIndexerSearchQueryAttempts({
         query: "Control: Ultimate Edition",
         xrelTrustedReleaseTitles: ["Control.Ultimate.Edition-CODEX", "control ultimate edition"],
       })
     ).toEqual([
-      { query: "Control: Ultimate Edition", source: "title" },
-      { query: "control ultimate edition", source: "normalized-title" },
-      { query: "Control", source: "base-title" },
       { query: "Control.Ultimate.Edition-CODEX", source: "xrel-release-name" },
+      { query: "control ultimate edition", source: "xrel-release-name" },
+      { query: "Control: Ultimate Edition", source: "title" },
+      { query: "Control", source: "base-title" },
     ]);
   });
 });

@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import { promises as fs } from "fs";
 import path from "path";
 import semver from "semver";
+import { getInstalledVersion } from "./version.js";
 
 const DEFAULT_UPDATE_REPO = "Jessomadic/Questarr";
 const INSTALLER_ASSET_PATTERN = /^QuestarrSetup-[\w.-]+-windows-x64\.exe$/i;
@@ -52,6 +53,7 @@ export interface UpdateInstallResult {
   installerPath: string;
   command: string;
   args: string[];
+  installRequestPath: string;
   message: string;
 }
 
@@ -87,17 +89,6 @@ function getDataDir(): string {
 
 function getUpdateDir(): string {
   return path.join(getDataDir(), "updates");
-}
-
-async function getCurrentVersion(): Promise<string> {
-  try {
-    const packageJsonPath = path.join(process.cwd(), "package.json");
-    const raw = await fs.readFile(packageJsonPath, "utf8");
-    const packageJson = JSON.parse(raw) as { version?: unknown };
-    return typeof packageJson.version === "string" ? packageJson.version : "0.0.0";
-  } catch {
-    return "0.0.0";
-  }
 }
 
 function normalizeVersion(tagName: string): string {
@@ -155,7 +146,7 @@ function toRelease(release: GitHubRelease): UpdateRelease | null {
 
 async function fetchGitHubReleases(): Promise<UpdateRelease[]> {
   const repo = getRepo();
-  const currentVersion = await getCurrentVersion();
+  const currentVersion = await getInstalledVersion();
   const response = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=30`, {
     headers: {
       Accept: "application/vnd.github+json",
@@ -228,7 +219,7 @@ export function getSilentInstallerArgs(): string[] {
 
 export async function checkForUpdate(request: UpdateRequest = {}): Promise<UpdateCheckResult> {
   const channel = assertUpdateChannel(request.channel);
-  const currentVersion = await getCurrentVersion();
+  const currentVersion = await getInstalledVersion();
   const releases = await fetchGitHubReleases();
   const release = selectRelease(releases, channel, request.tagName);
   const downloadedInstallerPath = await findDownloadedInstaller(release?.asset?.name ?? null);
@@ -268,7 +259,7 @@ export async function downloadUpdate(request: UpdateRequest = {}): Promise<Updat
 
   const response = await fetch(release.asset.browserDownloadUrl, {
     headers: {
-      "User-Agent": `Questarr/${await getCurrentVersion()}`,
+      "User-Agent": `Questarr/${await getInstalledVersion()}`,
     },
   });
 
@@ -281,6 +272,16 @@ export async function downloadUpdate(request: UpdateRequest = {}): Promise<Updat
   const installerPath = path.join(updateDir, fileName);
   const tempPath = `${installerPath}.tmp`;
   const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.byteLength === 0) {
+    throw new Error("Installer download returned an empty file.");
+  }
+
+  if (release.asset.size > 0 && buffer.byteLength !== release.asset.size) {
+    throw new Error(
+      `Installer download size mismatch. Expected ${release.asset.size} bytes but received ${buffer.byteLength} bytes.`
+    );
+  }
+
   await fs.writeFile(tempPath, buffer);
   await fs.rename(tempPath, installerPath);
   await fs.writeFile(
@@ -315,16 +316,59 @@ async function resolveInstallerForInstall(
   const installerPath = check.downloadedInstallerPath;
   if (check.release?.asset && installerPath) {
     const stats = await fs.stat(installerPath);
-    return {
-      downloaded: true,
-      installerPath,
-      fileName: check.release.asset.name,
-      sizeBytes: stats.size,
-      release: check.release,
-    };
+    if (stats.size > 0 && check.release.asset.size > 0 && stats.size === check.release.asset.size) {
+      return {
+        downloaded: true,
+        installerPath,
+        fileName: check.release.asset.name,
+        sizeBytes: stats.size,
+        release: check.release,
+      };
+    }
+
+    if (stats.size > 0 && check.release.asset.size === 0) {
+      return {
+        downloaded: true,
+        installerPath,
+        fileName: check.release.asset.name,
+        sizeBytes: stats.size,
+        release: check.release,
+      };
+    }
+
+    await fs.rm(installerPath, { force: true });
   }
 
   return downloadUpdate(request);
+}
+
+async function writeInstallRequest(
+  download: UpdateDownloadResult,
+  args: string[]
+): Promise<string> {
+  const updateDir = getUpdateDir();
+  await fs.mkdir(updateDir, { recursive: true });
+  const installRequestPath = path.join(updateDir, "install-request.json");
+  await fs.writeFile(
+    installRequestPath,
+    JSON.stringify(
+      {
+        repo: getRepo(),
+        tagName: download.release.tagName,
+        version: download.release.version,
+        prerelease: download.release.prerelease,
+        installerPath: download.installerPath,
+        installerSizeBytes: download.sizeBytes,
+        args,
+        requestedAt: new Date().toISOString(),
+        status: "started",
+      },
+      null,
+      2
+    )
+  );
+
+  return installRequestPath;
 }
 
 export async function installUpdate(request: UpdateRequest = {}): Promise<UpdateInstallResult> {
@@ -340,6 +384,7 @@ export async function installUpdate(request: UpdateRequest = {}): Promise<Update
   }
 
   const args = getSilentInstallerArgs();
+  const installRequestPath = await writeInstallRequest(download, args);
   const child = spawn(resolvedInstallerPath, args, {
     detached: true,
     stdio: "ignore",
@@ -352,6 +397,7 @@ export async function installUpdate(request: UpdateRequest = {}): Promise<Update
     installerPath: resolvedInstallerPath,
     command: resolvedInstallerPath,
     args,
+    installRequestPath,
     message:
       "Questarr started the silent installer. The service will stop during upgrade and restart when setup completes.",
   };

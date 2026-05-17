@@ -104,6 +104,7 @@ import helmet from "helmet";
 import { steamRoutes } from "./steam-routes.js";
 import { pcgamingwikiRouter } from "./pcgamingwiki-router.js";
 import { checkForUpdate, downloadUpdate, installUpdate } from "./updater.js";
+import { getInstalledVersion } from "./version.js";
 import {
   checkDownloadStatus,
   checkGameUpdates,
@@ -133,17 +134,6 @@ const xrelScoringCache = new Map<
   string,
   { expiresAt: number; value: Promise<{ titles: string[]; error?: string }> }
 >();
-
-function getPackageVersion(): string {
-  try {
-    const packagePath = path.join(process.cwd(), "package.json");
-    const raw = fs.readFileSync(packagePath, "utf8");
-    const parsed = JSON.parse(raw) as { version?: string };
-    return parsed.version ?? "unknown";
-  } catch {
-    return "unknown";
-  }
-}
 
 function xrelReleaseMatchesGame(release: XrelReleaseListItem, gameTitle: string): boolean {
   const dirnameMatch = classifyReleaseTitleMatch(release.dirname, gameTitle);
@@ -703,9 +693,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.status(200).json({ status: "ok" });
   });
 
+  app.get("/api/version", async (_req, res) => {
+    const version = await getInstalledVersion();
+    res.json({
+      version,
+      currentTag: version === "unknown" || version === "0.0.0" ? version : `v${version}`,
+    });
+  });
+
   app.get("/api/system/status", authenticateToken, async (_req, res) => {
     try {
-      const packageVersion = getPackageVersion();
+      const packageVersion = await getInstalledVersion();
       const xrelBaseUrl =
         (await storage.getSystemConfig("xrel_api_base"))?.trim() ||
         process.env.XREL_API_BASE ||
@@ -958,7 +956,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           JSON.stringify(
             {
               createdAt: new Date().toISOString(),
-              version: getPackageVersion(),
+              version: await getInstalledVersion(),
               databasePath,
             },
             null,

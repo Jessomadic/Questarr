@@ -24,13 +24,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
@@ -86,6 +79,7 @@ interface UpdateInstallResult {
   installerPath: string;
   command: string;
   args: string[];
+  installRequestPath: string;
   message: string;
 }
 
@@ -260,15 +254,26 @@ export default function SystemStatusPage() {
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Select value={channel} onValueChange={(value) => setChannel(value as UpdateChannel)}>
-            <SelectTrigger className="w-full sm:w-44">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="stable">Live releases</SelectItem>
-              <SelectItem value="prerelease">Pre-releases</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="grid grid-cols-2 rounded-md border bg-muted/30 p-1">
+            <Button
+              type="button"
+              size="sm"
+              variant={channel === "stable" ? "default" : "ghost"}
+              className="h-8"
+              onClick={() => setChannel("stable")}
+            >
+              Live releases
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={channel === "prerelease" ? "default" : "ghost"}
+              className="h-8"
+              onClick={() => setChannel("prerelease")}
+            >
+              Pre-releases
+            </Button>
+          </div>
           <Button variant="outline" onClick={() => void refetch()} disabled={isFetching}>
             <RefreshCw className={isFetching ? "animate-spin" : ""} />
             Check now

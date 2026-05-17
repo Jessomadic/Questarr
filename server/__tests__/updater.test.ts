@@ -2,16 +2,30 @@ import { promises as fs } from "fs";
 import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const spawnMock = vi.hoisted(() =>
+  vi.fn(() => ({
+    unref: vi.fn(),
+  }))
+);
+
+vi.mock("child_process", () => ({
+  spawn: spawnMock,
+  default: { spawn: spawnMock },
+}));
+
 import {
   checkForUpdate,
   downloadUpdate,
   getSilentInstallerArgs,
+  installUpdate,
   type UpdateRelease,
 } from "../updater.js";
+import { getInstalledVersion } from "../version.js";
 
 function githubRelease(
   tagName: string,
-  options: { prerelease?: boolean; assetName?: string } = {}
+  options: { prerelease?: boolean; assetName?: string; assetSize?: number } = {}
 ): unknown {
   const assetName =
     options.assetName ?? `QuestarrSetup-${tagName.replace(/^v/, "")}-windows-x64.exe`;
@@ -27,7 +41,7 @@ function githubRelease(
       ? [
           {
             name: assetName,
-            size: 1234,
+            size: options.assetSize ?? 0,
             browser_download_url: `https://github.com/Jessomadic/Questarr/releases/download/${tagName}/${assetName}`,
           },
         ]
@@ -57,21 +71,42 @@ function mockBinaryResponse(data: string): Response {
 describe("updater", () => {
   const originalFetch = global.fetch;
   const originalDataDir = process.env.QUESTARR_DATA_DIR;
+  const originalInstallDir = process.env.QUESTARR_INSTALL_DIR;
   const originalRepo = process.env.QUESTARR_UPDATE_REPO;
+  const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform");
   let tempDir: string;
 
   beforeEach(async () => {
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "questarr-updater-"));
     process.env.QUESTARR_DATA_DIR = tempDir;
+    process.env.QUESTARR_INSTALL_DIR = tempDir;
     process.env.QUESTARR_UPDATE_REPO = "Jessomadic/Questarr";
+    await fs.writeFile(
+      path.join(tempDir, "questarr-install-manifest.json"),
+      JSON.stringify({ version: "1.3.0-smoke", files: [] })
+    );
     vi.resetAllMocks();
   });
 
   afterEach(async () => {
     global.fetch = originalFetch;
     process.env.QUESTARR_DATA_DIR = originalDataDir;
+    process.env.QUESTARR_INSTALL_DIR = originalInstallDir;
     process.env.QUESTARR_UPDATE_REPO = originalRepo;
+    if (originalPlatform) {
+      Object.defineProperty(process, "platform", originalPlatform);
+    }
     await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  it("prefers the installer manifest version over package.json", async () => {
+    await fs.writeFile(path.join(tempDir, "package.json"), JSON.stringify({ version: "1.3.0" }));
+    await fs.writeFile(
+      path.join(tempDir, "questarr-install-manifest.json"),
+      JSON.stringify({ version: "1.3.11", files: [] })
+    );
+
+    await expect(getInstalledVersion()).resolves.toBe("1.3.11");
   });
 
   it("selects the latest live release for the stable channel", async () => {
@@ -142,9 +177,63 @@ describe("updater", () => {
     await expect(fs.access(path.join(tempDir, "updates", "latest.json"))).resolves.toBeUndefined();
   });
 
+  it("rejects installer downloads when the GitHub asset size does not match", async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(mockJsonResponse([githubRelease("v1.3.1", { assetSize: 999 })]))
+      .mockResolvedValueOnce(mockBinaryResponse("installer-bytes"));
+
+    await expect(downloadUpdate({ channel: "stable" })).rejects.toThrow(
+      "Installer download size mismatch"
+    );
+  });
+
   it("uses silent Inno Setup flags for the installer", () => {
     expect(getSilentInstallerArgs()).toEqual(
       expect.arrayContaining(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"])
     );
+  });
+
+  it("downloads and starts the silent installer for a prerelease channel update", async () => {
+    Object.defineProperty(process, "platform", { value: "win32" });
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        mockJsonResponse([
+          githubRelease("v1.4.0-beta.1", { prerelease: true }),
+          githubRelease("v1.3.1"),
+        ])
+      )
+      .mockResolvedValueOnce(
+        mockJsonResponse([
+          githubRelease("v1.4.0-beta.1", { prerelease: true }),
+          githubRelease("v1.3.1"),
+        ])
+      )
+      .mockResolvedValueOnce(mockBinaryResponse("installer-bytes"));
+
+    const result = await installUpdate({ channel: "prerelease" });
+
+    expect(result.started).toBe(true);
+    expect(result.installerPath).toBe(
+      path.join(tempDir, "updates", "QuestarrSetup-1.4.0-beta.1-windows-x64.exe")
+    );
+    expect(result.args).toEqual(expect.arrayContaining(getSilentInstallerArgs()));
+    expect(spawnMock).toHaveBeenCalledWith(result.installerPath, result.args, {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    await expect(fs.access(result.installRequestPath)).resolves.toBeUndefined();
+    const installRequest = JSON.parse(await fs.readFile(result.installRequestPath, "utf8")) as {
+      version: string;
+      prerelease: boolean;
+      status: string;
+    };
+    expect(installRequest).toMatchObject({
+      version: "1.4.0-beta.1",
+      prerelease: true,
+      status: "started",
+    });
   });
 });
