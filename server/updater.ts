@@ -216,7 +216,7 @@ function selectRelease(
         return !release.prerelease;
       }
 
-      return true;
+      return release.prerelease;
     }) ?? null
   );
 }
