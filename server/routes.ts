@@ -95,6 +95,7 @@ import { categorizeDownload } from "../shared/download-categorizer.js";
 import {
   DEFAULT_CUSTOM_FORMATS,
   DEFAULT_RELEASE_PROFILE,
+  classifyReleaseTitleMatch,
   evaluateRelease,
 } from "../shared/release-profiles.js";
 import archiver from "archiver";
@@ -126,15 +127,33 @@ const xrelScoringCache = new Map<
   { expiresAt: number; value: Promise<{ titles: string[]; error?: string }> }
 >();
 
-function uniqueReleaseTitles(releases: XrelReleaseListItem[]): string[] {
-  return Array.from(
-    new Set(
-      releases
-        .filter((release) => !release.flags?.nuke_rls)
-        .map((release) => release.dirname)
-        .filter(Boolean)
-    )
-  );
+function xrelReleaseMatchesGame(release: XrelReleaseListItem, gameTitle: string): boolean {
+  const dirnameMatch = classifyReleaseTitleMatch(release.dirname, gameTitle);
+  if (dirnameMatch === "exact" || dirnameMatch === "contains") return true;
+  if (dirnameMatch === "ambiguous-title") return false;
+
+  const extTitle = release.ext_info?.title;
+  if (!extTitle) return false;
+  const extInfoMatch = classifyReleaseTitleMatch(extTitle, gameTitle);
+  return extInfoMatch === "exact" || extInfoMatch === "contains";
+}
+
+function uniqueReleaseTitles(releases: XrelReleaseListItem[], gameTitle: string): string[] {
+  const seen = new Set<string>();
+  const titles: string[] = [];
+
+  for (const release of releases) {
+    if (release.flags?.nuke_rls) continue;
+    if (!release.dirname) continue;
+    if (!xrelReleaseMatchesGame(release, gameTitle)) continue;
+
+    const normalized = normalizeTitle(release.dirname);
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    titles.push(release.dirname);
+  }
+
+  return titles;
 }
 
 async function getXrelTrustedReleaseTitlesForScoring(
@@ -151,7 +170,7 @@ async function getXrelTrustedReleaseTitlesForScoring(
 
   const value = xrelClient
     .searchReleases(trimmed, { scene: true, p2p: true, limit: 100, baseUrl })
-    .then((releases) => ({ titles: uniqueReleaseTitles(releases) }))
+    .then((releases) => ({ titles: uniqueReleaseTitles(releases, trimmed) }))
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : "Unknown xREL lookup error";
       routesLogger.warn({ error, query: trimmed }, "xREL PreDB scoring lookup failed");

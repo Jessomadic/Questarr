@@ -1778,6 +1778,23 @@ describe("API Routes - Extended Coverage", () => {
           group_name: "CODEX",
           source: "scene",
         },
+        {
+          id: "xrel-2",
+          dirname: "Test.Game.2-CODEX",
+          link_href: "https://www.xrel.to/release/2.html",
+          time: 2,
+          group_name: "CODEX",
+          source: "scene",
+        },
+        {
+          id: "xrel-3",
+          dirname: "Test.Game-NUKED",
+          link_href: "https://www.xrel.to/release/3.html",
+          time: 3,
+          group_name: "NUKED",
+          source: "scene",
+          flags: { nuke_rls: true },
+        },
       ]);
       vi.mocked(searchAllIndexers).mockResolvedValue({
         items: [],

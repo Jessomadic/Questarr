@@ -41,11 +41,17 @@ export interface SearchItem {
   group?: string;
   comments?: string;
   releaseDecision?: ReleaseDecision;
+  querySource?: SearchQuerySource;
+  querySources?: SearchQuerySource[];
+  matchedQueries?: string[];
 }
+
+export type SearchQuerySource = "title" | "normalized-title" | "base-title" | "xrel-release-name";
 
 export interface SearchAttemptDiagnostic {
   indexerName: string;
   protocol: "torrent" | "usenet";
+  querySource: SearchQuerySource;
   query: string;
   categories: string[] | null;
   rawCount: number;
@@ -58,6 +64,8 @@ export interface SearchDiagnostics {
   totalBeforeBlacklist?: number;
   blacklistedCount?: number;
   xrelTrustedReleaseCount?: number;
+  xrelSearchedReleaseTitles?: string[];
+  xrelMatchedReleaseTitles?: string[];
   xrelError?: string;
 }
 
@@ -118,6 +126,13 @@ interface NewznabSearchItem {
   uploader?: string;
   group?: string;
 }
+
+interface SearchQueryAttempt {
+  query: string;
+  source: SearchQuerySource;
+}
+
+const MAX_XREL_RELEASE_QUERY_ATTEMPTS = 12;
 
 function searchItemSort(a: SearchItem, b: SearchItem): number {
   const acceptedDelta =
@@ -200,15 +215,99 @@ function dedupeKey(item: SearchItem): string {
 }
 
 function dedupeSearchItems(items: SearchItem[]): SearchItem[] {
-  const seen = new Set<string>();
+  const seen = new Map<string, SearchItem>();
   const deduped: SearchItem[] = [];
   for (const item of items) {
     const key = dedupeKey(item);
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const existing = seen.get(key);
+    if (existing) {
+      const querySources = new Set([
+        ...(existing.querySources ?? []),
+        ...(item.querySources ?? []),
+      ]);
+      existing.querySources = Array.from(querySources);
+
+      const matchedQueries = new Set([
+        ...(existing.matchedQueries ?? []),
+        ...(item.matchedQueries ?? []),
+      ]);
+      existing.matchedQueries = Array.from(matchedQueries);
+
+      if (
+        !existing.querySource ||
+        (existing.querySource !== "xrel-release-name" && item.querySource === "xrel-release-name")
+      ) {
+        existing.querySource = item.querySource;
+      }
+      continue;
+    }
+    seen.set(key, item);
     deduped.push(item);
   }
   return deduped;
+}
+
+function addUniqueQueryAttempt(attempts: SearchQueryAttempt[], attempt: SearchQueryAttempt): void {
+  const dedupeKey = attempt.query.replaceAll(/\s+/g, " ").trim().toLowerCase();
+  if (!dedupeKey) return;
+  if (
+    attempts.some(
+      (candidate) => candidate.query.replaceAll(/\s+/g, " ").trim().toLowerCase() === dedupeKey
+    )
+  ) {
+    return;
+  }
+  attempts.push(attempt);
+}
+
+function classifyTitleQueryAttempt(
+  query: string,
+  originalQuery: string,
+  index: number
+): SearchQuerySource {
+  if (index === 0 || query.trim().toLowerCase() === originalQuery.trim().toLowerCase()) {
+    return "title";
+  }
+  if (query === normalizeTitle(originalQuery)) return "normalized-title";
+  return "base-title";
+}
+
+export function buildIndexerSearchQueryAttempts(options: {
+  query: string;
+  xrelTrustedReleaseTitles?: string[];
+}): SearchQueryAttempt[] {
+  const attempts: SearchQueryAttempt[] = [];
+  const titleQueries = buildSearchQueriesForTitle(options.query);
+  titleQueries.forEach((query, index) => {
+    addUniqueQueryAttempt(attempts, {
+      query,
+      source: classifyTitleQueryAttempt(query, options.query, index),
+    });
+  });
+
+  for (const releaseTitle of options.xrelTrustedReleaseTitles ?? []) {
+    if (
+      attempts.filter((attempt) => attempt.source === "xrel-release-name").length >=
+      MAX_XREL_RELEASE_QUERY_ATTEMPTS
+    ) {
+      break;
+    }
+    addUniqueQueryAttempt(attempts, {
+      query: releaseTitle,
+      source: "xrel-release-name",
+    });
+  }
+
+  return attempts;
+}
+
+function annotateAttemptItems(items: SearchItem[], attempt: SearchQueryAttempt): SearchItem[] {
+  return items.map((item) => ({
+    ...item,
+    querySource: attempt.source,
+    querySources: [attempt.source],
+    matchedQueries: [attempt.query],
+  }));
 }
 
 function attemptCategoriesLabel(
@@ -223,19 +322,22 @@ function attemptCategoriesLabel(
 
 async function runTorznabAttempt(
   indexer: Indexer,
-  query: string,
+  attempt: SearchQueryAttempt,
   category: string[] | undefined,
   disableCategoryFilter: boolean,
   limit: number
 ): Promise<{ items: SearchItem[]; errors: string[]; diagnostic: SearchAttemptDiagnostic }> {
   const response = await torznabClient.searchMultipleIndexers([indexer], {
-    query,
+    query: attempt.query,
     category,
     disableCategoryFilter,
     limit,
     offset: 0,
   });
-  const items = response.results.items.map((item) => mapTorznabItem(item as TorznabSearchItem));
+  const items = annotateAttemptItems(
+    response.results.items.map((item) => mapTorznabItem(item as TorznabSearchItem)),
+    attempt
+  );
   const error = response.errors?.join("; ") || undefined;
   return {
     items,
@@ -243,7 +345,8 @@ async function runTorznabAttempt(
     diagnostic: {
       indexerName: indexer.name,
       protocol: "torrent",
-      query,
+      querySource: attempt.source,
+      query: attempt.query,
       categories: attemptCategoriesLabel(indexer, category, disableCategoryFilter),
       rawCount: response.results.total ?? response.results.items.length,
       keptCount: items.length,
@@ -254,19 +357,22 @@ async function runTorznabAttempt(
 
 async function runNewznabAttempt(
   indexer: Indexer,
-  query: string,
+  attempt: SearchQueryAttempt,
   category: string[] | undefined,
   disableCategoryFilter: boolean,
   limit: number
 ): Promise<{ items: SearchItem[]; errors: string[]; diagnostic: SearchAttemptDiagnostic }> {
   const response = await newznabClient.searchMultipleIndexers([indexer], {
-    query,
+    query: attempt.query,
     category,
     disableCategoryFilter,
     limit,
     offset: 0,
   });
-  const items = response.results.items.map((item) => mapNewznabItem(item as NewznabSearchItem));
+  const items = annotateAttemptItems(
+    response.results.items.map((item) => mapNewznabItem(item as NewznabSearchItem)),
+    attempt
+  );
   const errors = response.errors?.map((error) => `${error.indexer}: ${error.error}`) ?? [];
   const error = errors.join("; ") || undefined;
   return {
@@ -275,7 +381,8 @@ async function runNewznabAttempt(
     diagnostic: {
       indexerName: indexer.name,
       protocol: "usenet",
-      query,
+      querySource: attempt.source,
+      query: attempt.query,
       categories: attemptCategoriesLabel(indexer, category, disableCategoryFilter),
       rawCount: response.results.total ?? response.results.items.length,
       keptCount: items.length,
@@ -284,42 +391,68 @@ async function runNewznabAttempt(
   };
 }
 
+async function runAttemptWithCategoryFallback(
+  indexer: Indexer,
+  attempt: SearchQueryAttempt,
+  options: AggregatedSearchOptions,
+  attemptLimit: number
+): Promise<{ items: SearchItem[]; errors: string[]; diagnostics: SearchAttemptDiagnostic[] }> {
+  const categoryWasExplicit = options.categoryWasExplicit ?? options.category !== undefined;
+  const runAttempt = indexer.protocol === "newznab" ? runNewznabAttempt : runTorznabAttempt;
+  const diagnostics: SearchAttemptDiagnostic[] = [];
+  const errors: string[] = [];
+
+  const scoped = await runAttempt(indexer, attempt, options.category, false, attemptLimit);
+  diagnostics.push(scoped.diagnostic);
+  errors.push(...scoped.errors);
+  if (scoped.items.length > 0 || scoped.errors.length > 0) {
+    return { items: scoped.items, errors, diagnostics };
+  }
+
+  if (!categoryWasExplicit) {
+    const broad = await runAttempt(indexer, attempt, undefined, true, attemptLimit);
+    diagnostics.push(broad.diagnostic);
+    errors.push(...broad.errors);
+    if (broad.items.length > 0 || broad.errors.length > 0) {
+      return { items: broad.items, errors, diagnostics };
+    }
+  }
+
+  return { items: [], errors, diagnostics };
+}
+
 async function searchIndexerWithFallbacks(
   indexer: Indexer,
   options: AggregatedSearchOptions,
   attemptLimit: number
 ): Promise<{ items: SearchItem[]; errors: string[]; diagnostics: SearchAttemptDiagnostic[] }> {
-  const queryAttempts = buildSearchQueriesForTitle(options.query);
-  const categoryWasExplicit = options.categoryWasExplicit ?? options.category !== undefined;
+  const queryAttempts = buildIndexerSearchQueryAttempts({
+    query: options.query,
+    xrelTrustedReleaseTitles: options.xrelTrustedReleaseTitles,
+  });
+  const titleAttempts = queryAttempts.filter((attempt) => attempt.source !== "xrel-release-name");
+  const xrelAttempts = queryAttempts.filter((attempt) => attempt.source === "xrel-release-name");
   const allDiagnostics: SearchAttemptDiagnostic[] = [];
   const allErrors: string[] = [];
+  const allItems: SearchItem[] = [];
 
-  for (const query of queryAttempts) {
-    const runAttempt = indexer.protocol === "newznab" ? runNewznabAttempt : runTorznabAttempt;
-    const scoped = await runAttempt(indexer, query, options.category, false, attemptLimit);
-    allDiagnostics.push(scoped.diagnostic);
-    allErrors.push(...scoped.errors);
-    if (scoped.items.length > 0) {
-      return { items: scoped.items, errors: allErrors, diagnostics: allDiagnostics };
-    }
-    if (scoped.errors.length > 0) {
-      return { items: [], errors: allErrors, diagnostics: allDiagnostics };
-    }
-
-    if (!categoryWasExplicit) {
-      const broad = await runAttempt(indexer, query, undefined, true, attemptLimit);
-      allDiagnostics.push(broad.diagnostic);
-      allErrors.push(...broad.errors);
-      if (broad.items.length > 0) {
-        return { items: broad.items, errors: allErrors, diagnostics: allDiagnostics };
-      }
-      if (broad.errors.length > 0) {
-        return { items: [], errors: allErrors, diagnostics: allDiagnostics };
-      }
-    }
+  for (const attempt of titleAttempts) {
+    const result = await runAttemptWithCategoryFallback(indexer, attempt, options, attemptLimit);
+    allDiagnostics.push(...result.diagnostics);
+    allErrors.push(...result.errors);
+    allItems.push(...result.items);
+    if (result.items.length > 0 || result.errors.length > 0) break;
   }
 
-  return { items: [], errors: allErrors, diagnostics: allDiagnostics };
+  for (const attempt of xrelAttempts) {
+    const result = await runAttemptWithCategoryFallback(indexer, attempt, options, attemptLimit);
+    allDiagnostics.push(...result.diagnostics);
+    allErrors.push(...result.errors);
+    allItems.push(...result.items);
+    if (result.errors.length > 0 && allItems.length === 0) break;
+  }
+
+  return { items: dedupeSearchItems(allItems), errors: allErrors, diagnostics: allDiagnostics };
 }
 
 export async function searchAllIndexers(
@@ -373,6 +506,17 @@ export async function searchAllIndexers(
   }
 
   combinedItems.sort(searchItemSort);
+  const xrelQueryAttempts = buildIndexerSearchQueryAttempts({
+    query: options.query,
+    xrelTrustedReleaseTitles: options.xrelTrustedReleaseTitles,
+  }).filter((attempt) => attempt.source === "xrel-release-name");
+  const xrelMatchedReleaseTitles = Array.from(
+    new Set(
+      combinedItems
+        .map((item) => item.releaseDecision?.xrelMatchedRelease)
+        .filter((title): title is string => Boolean(title))
+    )
+  );
 
   return {
     items: combinedItems.slice(offset, offset + limit),
@@ -384,6 +528,10 @@ export async function searchAllIndexers(
       ...(options.xrelTrustedReleaseTitles
         ? { xrelTrustedReleaseCount: options.xrelTrustedReleaseTitles.length }
         : {}),
+      ...(xrelQueryAttempts.length > 0
+        ? { xrelSearchedReleaseTitles: xrelQueryAttempts.map((attempt) => attempt.query) }
+        : {}),
+      ...(xrelMatchedReleaseTitles.length > 0 ? { xrelMatchedReleaseTitles } : {}),
     },
   };
 }

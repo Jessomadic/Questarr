@@ -583,11 +583,17 @@ export interface SearchResultItem {
   attributes?: { [key: string]: string };
   indexerId?: string;
   indexerName?: string;
+  querySource?: SearchQuerySource;
+  querySources?: SearchQuerySource[];
+  matchedQueries?: string[];
 }
+
+export type SearchQuerySource = "title" | "normalized-title" | "base-title" | "xrel-release-name";
 
 export interface SearchAttemptDiagnostic {
   indexerName: string;
   protocol: "torrent" | "usenet";
+  querySource: SearchQuerySource;
   query: string;
   categories: string[] | null;
   rawCount: number;
@@ -600,6 +606,8 @@ export interface SearchDiagnostics {
   totalBeforeBlacklist?: number;
   blacklistedCount?: number;
   xrelTrustedReleaseCount?: number;
+  xrelSearchedReleaseTitles?: string[];
+  xrelMatchedReleaseTitles?: string[];
   xrelError?: string;
 }
 

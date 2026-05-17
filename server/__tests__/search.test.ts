@@ -25,7 +25,8 @@ vi.mock("../newznab.js", () => ({
   },
 }));
 
-const { searchAllIndexers, filterBlacklistedReleases } = await import("../search.js");
+const { searchAllIndexers, filterBlacklistedReleases, buildIndexerSearchQueryAttempts } =
+  await import("../search.js");
 const { storage } = await import("../storage.js");
 const { torznabClient } = await import("../torznab.js");
 const { newznabClient } = await import("../newznab.js");
@@ -360,6 +361,136 @@ describe("Search Module - searchAllIndexers", () => {
     expect(result.diagnostics.xrelTrustedReleaseCount).toBe(1);
   });
 
+  it("should include xREL release names as targeted indexer query attempts", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
+      async (_indexers, options) => {
+        if (options.query === "Rare.Game-CODEX") {
+          return makeNewznabResponse([
+            {
+              title: "Rare.Game-CODEX",
+              link: "http://usenet.example.com/rare-codex",
+              publishDate: "2024-01-02T00:00:00Z",
+              size: 2000000,
+              grabs: 5,
+              category: ["4050"],
+              guid: "guid-rare-codex",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+        return makeNewznabResponse([]);
+      }
+    );
+
+    const result = await searchAllIndexers({
+      query: "Rare Game",
+      xrelTrustedReleaseTitles: ["Rare.Game-CODEX"],
+    });
+
+    expect(newznabClient.searchMultipleIndexers).toHaveBeenCalledWith(
+      [expect.objectContaining({ name: "Newznab Indexer" })],
+      expect.objectContaining({ query: "Rare.Game-CODEX" })
+    );
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      title: "Rare.Game-CODEX",
+      querySource: "xrel-release-name",
+      querySources: ["xrel-release-name"],
+      matchedQueries: ["Rare.Game-CODEX"],
+    });
+    expect(result.items[0].releaseDecision?.matchedFormats).toContain("xREL PreDB match");
+    expect(result.diagnostics.xrelSearchedReleaseTitles).toEqual(["Rare.Game-CODEX"]);
+    expect(result.diagnostics.xrelMatchedReleaseTitles).toEqual(["Rare.Game-CODEX"]);
+  });
+
+  it("should search xREL release names even when the title query returns results", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
+      async (_indexers, options) => {
+        if (options.query === "test game") {
+          return makeNewznabResponse([
+            {
+              title: "Test Game PC-RANDOM",
+              link: "http://usenet.example.com/random",
+              publishDate: "2024-01-02T00:00:00Z",
+              size: 2000000,
+              grabs: 5,
+              category: ["4050"],
+              guid: "guid-random",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+        if (options.query === "Test.Game-CODEX") {
+          return makeNewznabResponse([
+            {
+              title: "Test.Game-CODEX",
+              link: "http://usenet.example.com/codex",
+              publishDate: "2024-01-01T00:00:00Z",
+              size: 2000000,
+              grabs: 1,
+              category: ["4050"],
+              guid: "guid-codex",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+        return makeNewznabResponse([]);
+      }
+    );
+
+    const result = await searchAllIndexers({
+      query: "test game",
+      xrelTrustedReleaseTitles: ["Test.Game-CODEX"],
+    });
+
+    expect(result.items.map((item) => item.title)).toEqual([
+      "Test.Game-CODEX",
+      "Test Game PC-RANDOM",
+    ]);
+    expect(result.diagnostics.attempts.map((attempt) => attempt.querySource)).toContain(
+      "xrel-release-name"
+    );
+  });
+
+  it("should merge duplicate results found by title and xREL release-name queries", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
+      async (_indexers, options) => {
+        if (options.query === "test game" || options.query === "Test.Game-CODEX") {
+          return makeNewznabResponse([
+            {
+              title: "Test.Game-CODEX",
+              link: "http://usenet.example.com/codex",
+              publishDate: "2024-01-01T00:00:00Z",
+              size: 2000000,
+              grabs: 5,
+              category: ["4050"],
+              guid: "same-guid",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+        return makeNewznabResponse([]);
+      }
+    );
+
+    const result = await searchAllIndexers({
+      query: "test game",
+      xrelTrustedReleaseTitles: ["Test.Game-CODEX"],
+    });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].querySource).toBe("xrel-release-name");
+    expect(result.items[0].querySources).toEqual(["title", "xrel-release-name"]);
+    expect(result.items[0].matchedQueries).toEqual(["test game", "Test.Game-CODEX"]);
+  });
+
   it("should aggregate errors from indexers", async () => {
     vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeTorznabIndexer()]);
     vi.mocked(torznabClient.searchMultipleIndexers).mockResolvedValue(
@@ -627,6 +758,22 @@ describe("Search Module - searchAllIndexers", () => {
 
     expect(result.items).toHaveLength(1);
     expect(result.total).toBe(1);
+  });
+});
+
+describe("buildIndexerSearchQueryAttempts", () => {
+  it("appends deduplicated xREL release-name attempts after title attempts", () => {
+    expect(
+      buildIndexerSearchQueryAttempts({
+        query: "Control: Ultimate Edition",
+        xrelTrustedReleaseTitles: ["Control.Ultimate.Edition-CODEX", "control ultimate edition"],
+      })
+    ).toEqual([
+      { query: "Control: Ultimate Edition", source: "title" },
+      { query: "control ultimate edition", source: "normalized-title" },
+      { query: "Control", source: "base-title" },
+      { query: "Control.Ultimate.Edition-CODEX", source: "xrel-release-name" },
+    ]);
   });
 });
 

@@ -96,6 +96,9 @@ interface DownloadItem {
   poster?: string;
   group?: string;
   releaseDecision?: ReleaseDecision;
+  querySource?: "title" | "normalized-title" | "base-title" | "xrel-release-name";
+  querySources?: Array<"title" | "normalized-title" | "base-title" | "xrel-release-name">;
+  matchedQueries?: string[];
 }
 
 interface SearchResult {
@@ -119,6 +122,13 @@ function formatDate(dateString: string): string {
   } catch {
     return dateString;
   }
+}
+
+function querySourceLabel(source: DownloadItem["querySource"]): string {
+  if (source === "xrel-release-name") return "xREL query";
+  if (source === "normalized-title") return "Normalized title";
+  if (source === "base-title") return "Base title";
+  return "Title query";
 }
 
 import { apiRequest } from "@/lib/queryClient";
@@ -903,6 +913,17 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                   searchResults.diagnostics.attempts.length > 0 && (
                     <CardContent>
                       <div className="space-y-2 text-xs text-muted-foreground">
+                        {searchResults.diagnostics.xrelSearchedReleaseTitles &&
+                          searchResults.diagnostics.xrelSearchedReleaseTitles.length > 0 && (
+                            <div className="rounded border bg-muted/30 p-2">
+                              <div className="font-medium text-foreground">
+                                xREL release-name queries
+                              </div>
+                              <div>
+                                {searchResults.diagnostics.xrelSearchedReleaseTitles.join(", ")}
+                              </div>
+                            </div>
+                          )}
                         {searchResults.diagnostics.attempts.map((attempt, index) => (
                           <div
                             key={`${attempt.indexerName}-${attempt.query}-${index}`}
@@ -911,6 +932,7 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                             <div className="font-medium text-foreground">
                               {attempt.indexerName} - {attempt.protocol}
                             </div>
+                            <div>Source: {querySourceLabel(attempt.querySource)}</div>
                             <div>Query: {attempt.query}</div>
                             <div>Categories: {formatDiagnosticCategories(attempt.categories)}</div>
                             <div>
@@ -1177,6 +1199,16 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                                               Freeleech
                                             </Badge>
                                           )}
+                                          {(
+                                            download.querySources ?? [download.querySource]
+                                          ).includes("xrel-release-name") && (
+                                            <Badge
+                                              variant="secondary"
+                                              className="h-5 px-1.5 text-[10px] bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border-none uppercase tracking-tighter"
+                                            >
+                                              xREL query
+                                            </Badge>
+                                          )}
                                         </div>
 
                                         {/* Release info line */}
@@ -1227,6 +1259,27 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                                                       ? "Accepted"
                                                       : "Rejected"}
                                                   </div>
+                                                  {(download.querySources?.length ||
+                                                    download.querySource) && (
+                                                    <div>
+                                                      Found by:{" "}
+                                                      {(
+                                                        download.querySources ?? [
+                                                          download.querySource,
+                                                        ]
+                                                      )
+                                                        .filter(Boolean)
+                                                        .map(querySourceLabel)
+                                                        .join(", ")}
+                                                    </div>
+                                                  )}
+                                                  {download.matchedQueries &&
+                                                    download.matchedQueries.length > 0 && (
+                                                      <div>
+                                                        Queries:{" "}
+                                                        {download.matchedQueries.join(", ")}
+                                                      </div>
+                                                    )}
                                                   {download.releaseDecision.matchedFormats.length >
                                                     0 && (
                                                     <div>
