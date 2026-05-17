@@ -34,6 +34,8 @@ const StatsPage = lazy(() => import("@/pages/stats"));
 const SystemStatusPage = lazy(() => import("@/pages/system-status"));
 const ActivityHistoryPage = lazy(() => import("@/pages/activity-history"));
 const ActivityBlocklistPage = lazy(() => import("@/pages/activity-blocklist"));
+const SystemTasksPage = lazy(() => import("@/pages/system-tasks"));
+const SystemLogsPage = lazy(() => import("@/pages/system-logs"));
 
 function Router() {
   return (
@@ -58,8 +60,8 @@ function Router() {
         <Route path="/settings/connect" component={ArrPlaceholderPage} />
         <Route path="/settings" component={SettingsPage} />
         <Route path="/system/status" component={SystemStatusPage} />
-        <Route path="/system/tasks" component={ArrPlaceholderPage} />
-        <Route path="/system/logs" component={ArrPlaceholderPage} />
+        <Route path="/system/tasks" component={SystemTasksPage} />
+        <Route path="/system/logs" component={SystemLogsPage} />
         <Route path="/library" component={LibraryPage} />
         <Route path="/calendar" component={CalendarPage} />
         <Route path="/wishlist" component={WishlistPage} />

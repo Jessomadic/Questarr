@@ -14,6 +14,7 @@ import { comparePassword } from "../auth.js";
 import { db } from "../db.js";
 import { prowlarrClient } from "../prowlarr.js";
 import { xrelClient } from "../xrel.js";
+import { checkXrelReleases } from "../cron.js";
 
 // Use vi.hoisted to create the mock object
 const { mockConfig } = vi.hoisted(() => {
@@ -242,6 +243,13 @@ vi.mock("../search.js", () => ({
   searchAllIndexers: vi.fn().mockResolvedValue({ items: [], total: 0, errors: [] }),
   filterBlacklistedReleases: (items: { title: string }[], blacklisted: Set<string>) =>
     blacklisted.size > 0 ? items.filter((item) => !blacklisted.has(item.title)) : items,
+}));
+
+vi.mock("../cron.js", () => ({
+  checkDownloadStatus: vi.fn().mockResolvedValue(undefined),
+  checkGameUpdates: vi.fn().mockResolvedValue(undefined),
+  checkSteamWishlist: vi.fn().mockResolvedValue(undefined),
+  checkXrelReleases: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("../config.js", () => ({
@@ -2038,6 +2046,19 @@ describe("API Routes - Extended Coverage", () => {
           expect.objectContaining({ id: "automation-disabled", level: "ok" }),
         ])
       );
+    });
+
+    it("should list and run system tasks", async () => {
+      const listResponse = await request(app).get("/api/system/tasks");
+      expect(listResponse.status).toBe(200);
+      expect(listResponse.body.items).toEqual(
+        expect.arrayContaining([expect.objectContaining({ name: "refresh-xrel" })])
+      );
+
+      const runResponse = await request(app).post("/api/system/tasks/refresh-xrel/run");
+      expect(runResponse.status).toBe(200);
+      expect(runResponse.body).toMatchObject({ name: "refresh-xrel", success: true });
+      expect(checkXrelReleases).toHaveBeenCalled();
     });
   });
 

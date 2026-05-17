@@ -104,6 +104,12 @@ import helmet from "helmet";
 import { steamRoutes } from "./steam-routes.js";
 import { pcgamingwikiRouter } from "./pcgamingwiki-router.js";
 import { checkForUpdate, downloadUpdate, installUpdate } from "./updater.js";
+import {
+  checkDownloadStatus,
+  checkGameUpdates,
+  checkSteamWishlist,
+  checkXrelReleases,
+} from "./cron.js";
 
 // Cache-Control header values for IGDB discovery endpoints
 const CC_IGDB_GAME_LIST = "public, max-age=3600, stale-while-revalidate=600";
@@ -199,6 +205,25 @@ function downloadStatusToActivityEventType(status: string): string {
   if (status === "paused") return "paused";
   return "grabbed";
 }
+
+function redactSecretText(value: string): string {
+  return value
+    .replace(/(apikey|api[_-]?key|token|password|secret)(["'=:\s]+)([^"',\s]+)/gi, "$1$2[redacted]")
+    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "$1[redacted]");
+}
+
+function resolveDatabasePath(): string {
+  const configured = process.env.SQLITE_DB_PATH || appConfig.database.url;
+  return path.isAbsolute(configured) ? configured : path.resolve(process.cwd(), configured);
+}
+
+const systemTaskHandlers: Record<string, () => Promise<void>> = {
+  "check-download-status": checkDownloadStatus,
+  "refresh-xrel": checkXrelReleases,
+  "sync-steam-wishlist": checkSteamWishlist,
+  "refresh-game-updates": checkGameUpdates,
+  "refresh-rss": () => rssService.refreshFeeds(),
+};
 
 // Helper to parse category query param which might be string, array, or comma-separated
 export function parseCategories(input: unknown): string[] | undefined {
@@ -794,6 +819,169 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ error: "Failed to get system health" });
     }
   });
+
+  app.get("/api/system/tasks", authenticateToken, async (_req, res) => {
+    const tasks = [
+      {
+        name: "check-download-status",
+        title: "Refresh Download Status",
+        description: "Poll enabled downloaders and update linked Questarr downloads.",
+      },
+      {
+        name: "refresh-xrel",
+        title: "Refresh xREL Matches",
+        description: "Check xREL PreDB for wanted games and trusted release-name signals.",
+      },
+      {
+        name: "sync-steam-wishlist",
+        title: "Sync Steam Wishlist",
+        description: "Refresh Steam wishlist entries for configured users.",
+      },
+      {
+        name: "refresh-game-updates",
+        title: "Refresh Game Updates",
+        description: "Refresh IGDB status for wanted games.",
+      },
+      {
+        name: "refresh-rss",
+        title: "Refresh RSS",
+        description: "Refresh enabled RSS feeds.",
+      },
+    ];
+
+    res.json({ items: tasks, total: tasks.length });
+  });
+
+  app.post("/api/system/tasks/:name/run", authenticateToken, async (req, res) => {
+    const task = systemTaskHandlers[req.params.name];
+    if (!task) return res.status(404).json({ error: "Task not found" });
+
+    const startedAt = Date.now();
+    try {
+      await task();
+      res.json({
+        name: req.params.name,
+        success: true,
+        startedAt: new Date(startedAt).toISOString(),
+        durationMs: Date.now() - startedAt,
+      });
+    } catch (error) {
+      routesLogger.error({ error, task: req.params.name }, "System task failed");
+      res.status(500).json({
+        name: req.params.name,
+        success: false,
+        startedAt: new Date(startedAt).toISOString(),
+        durationMs: Date.now() - startedAt,
+        error: error instanceof Error ? error.message : "Task failed",
+      });
+    }
+  });
+
+  app.get("/api/system/logs", authenticateToken, async (req, res) => {
+    try {
+      const limit = Math.min(Math.max(Number(req.query.limit) || 200, 1), 1000);
+      const logPath = path.resolve(process.cwd(), "server.log");
+      if (!fs.existsSync(logPath)) {
+        return res.json({ items: [], total: 0, logPath });
+      }
+
+      const raw = await fs.promises.readFile(logPath, "utf8");
+      const lines = raw.split(/\r?\n/).filter(Boolean).slice(-limit).map(redactSecretText);
+      res.json({
+        items: lines.map((line, index) => ({ id: index, line })),
+        total: lines.length,
+        logPath,
+      });
+    } catch (error) {
+      routesLogger.error({ error }, "Failed to read system logs");
+      res.status(500).json({ error: "Failed to read system logs" });
+    }
+  });
+
+  app.get("/api/system/backups", authenticateToken, async (_req, res) => {
+    try {
+      const backupDir = path.resolve(process.cwd(), "backups");
+      if (!fs.existsSync(backupDir)) {
+        return res.json({ items: [], total: 0, backupDir });
+      }
+
+      const entries = await fs.promises.readdir(backupDir, { withFileTypes: true });
+      const items = await Promise.all(
+        entries
+          .filter((entry) => entry.isFile() && entry.name.endsWith(".zip"))
+          .map(async (entry) => {
+            const fullPath = path.join(backupDir, entry.name);
+            const stat = await fs.promises.stat(fullPath);
+            return {
+              name: entry.name,
+              path: fullPath,
+              size: stat.size,
+              createdAt: stat.birthtime,
+            };
+          })
+      );
+
+      items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      res.json({ items, total: items.length, backupDir });
+    } catch (error) {
+      routesLogger.error({ error }, "Failed to list backups");
+      res.status(500).json({ error: "Failed to list backups" });
+    }
+  });
+
+  app.post(
+    "/api/system/backups",
+    authenticateToken,
+    sensitiveEndpointLimiter,
+    async (_req, res) => {
+      try {
+        const backupDir = path.resolve(process.cwd(), "backups");
+        await fs.promises.mkdir(backupDir, { recursive: true });
+
+        const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+        const backupPath = path.join(backupDir, `questarr-backup-${timestamp}.zip`);
+        const databasePath = resolveDatabasePath();
+        const output = fs.createWriteStream(backupPath);
+        const archive = archiver("zip", { zlib: { level: 9 } });
+
+        const archiveDone = new Promise<void>((resolve, reject) => {
+          output.on("close", resolve);
+          output.on("error", reject);
+          archive.on("error", reject);
+        });
+
+        archive.pipe(output);
+        if (fs.existsSync(databasePath)) {
+          archive.file(databasePath, { name: path.basename(databasePath) });
+        }
+        archive.append(
+          JSON.stringify(
+            {
+              createdAt: new Date().toISOString(),
+              version: getPackageVersion(),
+              databasePath,
+            },
+            null,
+            2
+          ),
+          { name: "questarr-backup-manifest.json" }
+        );
+        await archive.finalize();
+        await archiveDone;
+
+        const stat = await fs.promises.stat(backupPath);
+        res.status(201).json({
+          name: path.basename(backupPath),
+          path: backupPath,
+          size: stat.size,
+          createdAt: stat.birthtime,
+        });
+      } catch (error) {
+        routesLogger.error({ error }, "Failed to create backup");
+        res.status(500).json({ error: "Failed to create backup" });
+      }
+    }
+  );
 
   app.get("/api/system/updates", authenticateToken, async (req, res) => {
     try {
