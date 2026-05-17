@@ -51,6 +51,7 @@ Name: "{group}\Uninstall Questarr"; Filename: "{uninstallexe}"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Questarr"""; Flags: runhidden waituntilterminated; StatusMsg: "Refreshing Windows Firewall rule..."
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Questarr"" dir=in action=allow program=""{app}\bin\node.exe"" enable=yes"; Flags: runhidden waituntilterminated; StatusMsg: "Adding Windows Firewall rule..."
 Filename: "{sys}\sc.exe"; Parameters: "create Questarr binPath= ""{app}\Questarr.Service.exe"" start= auto DisplayName= ""Questarr"""; Flags: runhidden waituntilterminated; StatusMsg: "Installing Questarr service..."
+Filename: "{sys}\sc.exe"; Parameters: "config Questarr binPath= ""{app}\Questarr.Service.exe"" start= auto"; Flags: runhidden waituntilterminated; StatusMsg: "Updating Questarr service..."
 Filename: "{sys}\sc.exe"; Parameters: "description Questarr ""Questarr video game management service"""; Flags: runhidden waituntilterminated
 Filename: "{sys}\sc.exe"; Parameters: "failure Questarr reset= 86400 actions= restart/60000/restart/60000/""""/60000"; Flags: runhidden waituntilterminated
 Filename: "{sys}\sc.exe"; Parameters: "start Questarr"; Flags: runhidden waituntilterminated; StatusMsg: "Starting Questarr service..."
@@ -208,13 +209,20 @@ var
   Script: String;
   ResultCode: Integer;
   InstallDir: String;
+  DeleteService: String;
 begin
   Result := '';
   InstallDir := ExpandConstant('{app}');
+  DeleteService := '$false';
+  if Context = 'uninstall' then
+  begin
+    DeleteService := '$true';
+  end;
   ScriptPath := ExpandConstant('{tmp}\questarr-stop-' + Context + '.ps1');
   Script :=
     '$ErrorActionPreference = ''Continue''' + #13#10 +
     '$serviceName = ''Questarr''' + #13#10 +
+    '$deleteService = ' + DeleteService + #13#10 +
     '$installDir = [System.IO.Path]::GetFullPath(' + PowerShellSingleQuote(InstallDir) + ')' + #13#10 +
     'if (-not $installDir.EndsWith([string][System.IO.Path]::DirectorySeparatorChar)) { $installDir += [System.IO.Path]::DirectorySeparatorChar }' + #13#10 +
     'function Get-QuestarrProcess {' + #13#10 +
@@ -240,7 +248,7 @@ begin
     '    & sc.exe stop $serviceName | Out-Null' + #13#10 +
     '    try { $service.WaitForStatus(''Stopped'', ''00:00:30'') } catch { }' + #13#10 +
     '  }' + #13#10 +
-    '  & sc.exe delete $serviceName | Out-Null' + #13#10 +
+    '  if ($deleteService) { & sc.exe delete $serviceName | Out-Null }' + #13#10 +
     '}' + #13#10 +
     'Stop-QuestarrProcess' + #13#10 +
     'for ($attempt = 1; $attempt -le 30; $attempt++) {' + #13#10 +

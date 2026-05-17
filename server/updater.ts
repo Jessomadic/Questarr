@@ -54,6 +54,7 @@ export interface UpdateInstallResult {
   command: string;
   args: string[];
   installRequestPath: string;
+  restartWatchdogPath: string;
   message: string;
 }
 
@@ -89,6 +90,20 @@ function getDataDir(): string {
 
 function getUpdateDir(): string {
   return path.join(getDataDir(), "updates");
+}
+
+function getInstallDir(): string {
+  return process.env.QUESTARR_INSTALL_DIR || process.cwd();
+}
+
+function getWindowsPowerShellPath(): string {
+  return path.join(
+    process.env.SystemRoot || "C:\\Windows",
+    "System32",
+    "WindowsPowerShell",
+    "v1.0",
+    "powershell.exe"
+  );
 }
 
 function normalizeVersion(tagName: string): string {
@@ -371,6 +386,155 @@ async function writeInstallRequest(
   return installRequestPath;
 }
 
+function buildRestartWatchdogScript(): string {
+  return String.raw`$ErrorActionPreference = 'Continue'
+$serviceName = 'Questarr'
+$installRequestPath = $env:QUESTARR_INSTALL_REQUEST
+$installDirText = $env:QUESTARR_INSTALL_DIR
+
+function Get-InstallRequest {
+  if ([string]::IsNullOrWhiteSpace($installRequestPath)) {
+    throw 'Install request path was not provided.'
+  }
+  if (-not (Test-Path -LiteralPath $installRequestPath -PathType Leaf)) {
+    throw ('Install request was not found: ' + $installRequestPath)
+  }
+  return Get-Content -LiteralPath $installRequestPath -Raw | ConvertFrom-Json
+}
+
+function Write-InstallRequestStatus([string]$status, [string]$message) {
+  if ([string]::IsNullOrWhiteSpace($installRequestPath)) { return }
+  try {
+    $payload = [ordered]@{}
+    if (Test-Path -LiteralPath $installRequestPath -PathType Leaf) {
+      $existing = Get-Content -LiteralPath $installRequestPath -Raw | ConvertFrom-Json
+      foreach ($property in $existing.PSObject.Properties) {
+        $payload[$property.Name] = $property.Value
+      }
+    }
+    $payload['status'] = $status
+    $payload['message'] = $message
+    $payload['watchdogUpdatedAt'] = (Get-Date).ToUniversalTime().ToString('o')
+    $payload | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $installRequestPath -Encoding UTF8
+  } catch { }
+}
+
+function Invoke-ServiceCommand {
+  param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
+  try {
+    & sc.exe @Arguments | Out-Null
+  } catch { }
+}
+
+function Ensure-QuestarrService {
+  if ([string]::IsNullOrWhiteSpace($installDirText)) {
+    Write-InstallRequestStatus 'failed' 'Questarr install directory was not available to the restart watchdog.'
+    return $false
+  }
+
+  $installDir = [System.IO.Path]::GetFullPath($installDirText)
+  $serviceExe = Join-Path $installDir 'Questarr.Service.exe'
+  if (-not (Test-Path -LiteralPath $serviceExe -PathType Leaf)) {
+    Write-InstallRequestStatus 'failed' ('Questarr service executable was not found: ' + $serviceExe)
+    return $false
+  }
+
+  $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+  if (-not $service) {
+    try {
+      New-Service -Name $serviceName -BinaryPathName ('"' + $serviceExe + '"') -DisplayName 'Questarr' -StartupType Automatic | Out-Null
+    } catch {
+      Invoke-ServiceCommand create $serviceName ('binPath= "' + $serviceExe + '"') 'start= auto' 'DisplayName= "Questarr"'
+    }
+  } else {
+    Invoke-ServiceCommand config $serviceName ('binPath= "' + $serviceExe + '"') 'start= auto'
+  }
+
+  Invoke-ServiceCommand description $serviceName 'Questarr video game management service'
+  Invoke-ServiceCommand failure $serviceName 'reset= 86400' 'actions= restart/60000/restart/60000/""/60000'
+
+  for ($attempt = 1; $attempt -le 60; $attempt++) {
+    $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+    if (-not $service) {
+      Start-Sleep -Seconds 2
+      continue
+    }
+
+    if ($service.Status -ne 'Running') {
+      try { Start-Service -Name $serviceName -ErrorAction SilentlyContinue } catch { }
+    }
+
+    try {
+      $service.WaitForStatus('Running', '00:00:10')
+    } catch { }
+
+    $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+    if ($service -and $service.Status -eq 'Running') {
+      Write-InstallRequestStatus 'service-running' 'Questarr service is running after silent update.'
+      return $true
+    }
+
+    Start-Sleep -Seconds 2
+  }
+
+  Write-InstallRequestStatus 'failed' 'Questarr service did not reach the Running state after silent update.'
+  return $false
+}
+
+Write-InstallRequestStatus 'watchdog-started' 'Questarr restart watchdog is starting the silent installer.'
+
+try {
+  $installRequest = Get-InstallRequest
+  $installerPath = [string]$installRequest.installerPath
+  $installerArgs = @($installRequest.args | ForEach-Object { [string]$_ })
+
+  if ([string]::IsNullOrWhiteSpace($installerPath) -or -not (Test-Path -LiteralPath $installerPath -PathType Leaf)) {
+    Write-InstallRequestStatus 'failed' ('Installer was not found: ' + $installerPath)
+    exit 23
+  }
+
+  $installer = Start-Process -FilePath $installerPath -ArgumentList $installerArgs -WindowStyle Hidden -PassThru
+  Write-InstallRequestStatus 'installer-started' ('Questarr silent installer started with process id ' + $installer.Id + '.')
+  Wait-Process -Id $installer.Id -Timeout 1800 -ErrorAction SilentlyContinue
+} catch {
+  Write-InstallRequestStatus 'failed' ('Questarr restart watchdog could not run the installer: ' + $_.Exception.Message)
+  exit 24
+}
+
+Start-Sleep -Seconds 5
+if (Ensure-QuestarrService) {
+  exit 0
+}
+
+exit 22
+`;
+}
+
+async function startRestartWatchdog(installRequestPath: string): Promise<string> {
+  const updateDir = getUpdateDir();
+  await fs.mkdir(updateDir, { recursive: true });
+  const restartWatchdogPath = path.join(updateDir, "questarr-restart-watchdog.ps1");
+  await fs.writeFile(restartWatchdogPath, buildRestartWatchdogScript(), "utf8");
+
+  const child = spawn(
+    getWindowsPowerShellPath(),
+    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", restartWatchdogPath],
+    {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+      env: {
+        ...process.env,
+        QUESTARR_INSTALL_REQUEST: installRequestPath,
+        QUESTARR_INSTALL_DIR: getInstallDir(),
+      },
+    }
+  );
+  child.unref();
+
+  return restartWatchdogPath;
+}
+
 export async function installUpdate(request: UpdateRequest = {}): Promise<UpdateInstallResult> {
   if (process.platform !== "win32") {
     throw new Error("Silent updates are only supported on Windows installer builds.");
@@ -385,12 +549,7 @@ export async function installUpdate(request: UpdateRequest = {}): Promise<Update
 
   const args = getSilentInstallerArgs();
   const installRequestPath = await writeInstallRequest(download, args);
-  const child = spawn(resolvedInstallerPath, args, {
-    detached: true,
-    stdio: "ignore",
-    windowsHide: true,
-  });
-  child.unref();
+  const restartWatchdogPath = await startRestartWatchdog(installRequestPath);
 
   return {
     started: true,
@@ -398,7 +557,8 @@ export async function installUpdate(request: UpdateRequest = {}): Promise<Update
     command: resolvedInstallerPath,
     args,
     installRequestPath,
+    restartWatchdogPath,
     message:
-      "Questarr started the silent installer. The service will stop during upgrade and restart when setup completes.",
+      "Questarr started a silent installer watchdog. The service will stop during upgrade and be verified after setup completes.",
   };
 }

@@ -80,6 +80,7 @@ interface UpdateInstallResult {
   command: string;
   args: string[];
   installRequestPath: string;
+  restartWatchdogPath: string;
   message: string;
 }
 
