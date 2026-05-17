@@ -63,6 +63,30 @@ describe("release profile evaluation", () => {
     expect(decision.rejectionReasons).toContain("Release title does not match the game title");
   });
 
+  it("does not accept partial-token or repeated-token title drift", () => {
+    const dispatcher = evaluateRelease({
+      title: "Dispatcher-CODEX",
+      gameTitle: "Dispatch",
+      category: ["4050"],
+      downloadType: "usenet",
+      grabs: 18,
+    });
+    const farWest = evaluateRelease({
+      title: "Far.West.GERMAN-Souldrinker",
+      gameTitle: "Far Far West",
+      category: ["4050"],
+      downloadType: "usenet",
+      grabs: 1,
+    });
+
+    expect(dispatcher.accepted).toBe(false);
+    expect(dispatcher.titleMatch).toBe("mismatch");
+    expect(dispatcher.rejectionReasons).toContain("Release title does not match the game title");
+    expect(farWest.accepted).toBe(false);
+    expect(farWest.titleMatch).toBe("mismatch");
+    expect(farWest.rejectionReasons).toContain("Release title does not match the game title");
+  });
+
   it("downranks console releases when the default profile prefers PC", () => {
     const decision = evaluateRelease({
       title: "Test.Game.Switch",

@@ -4,7 +4,6 @@ import {
   matchesPlatformFilter,
   normalizeTitle,
   parseReleaseMetadata,
-  releaseMatchesGame,
 } from "./title-utils.js";
 
 export type ReleaseProtocolPreference = "torrent" | "usenet" | "either";
@@ -532,6 +531,24 @@ function hasNumericToken(tokens: string[]): boolean {
   return tokens.some((token) => /^\d+$/.test(token));
 }
 
+function tokenCounts(tokens: string[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const token of tokens) {
+    counts.set(token, (counts.get(token) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function hasAllTokensWithCounts(haystack: string[], needle: string[]): boolean {
+  const haystackCounts = tokenCounts(haystack);
+  const needleCounts = tokenCounts(needle);
+  for (const token of Array.from(needleCounts.keys())) {
+    const count = needleCounts.get(token) ?? 0;
+    if ((haystackCounts.get(token) ?? 0) < count) return false;
+  }
+  return true;
+}
+
 /**
  * Classifies whether a release title is the requested game or a likely sequel/spin-off.
  * Base-title requests are strict: "Dishonored" will not accept "Dishonored 2" or
@@ -562,7 +579,11 @@ export function classifyReleaseTitleMatch(title: string, gameTitle: string): Rel
     return "contains";
   }
 
-  return releaseMatchesGame(title, gameTitle) ? "fuzzy" : "mismatch";
+  if (hasAllTokensWithCounts(releaseTokens, gameTokens)) {
+    return "ambiguous-title";
+  }
+
+  return "mismatch";
 }
 
 function termIsPresent(title: string, term: string): boolean {
