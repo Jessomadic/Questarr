@@ -25,8 +25,12 @@ vi.mock("../newznab.js", () => ({
   },
 }));
 
-const { searchAllIndexers, filterBlacklistedReleases, buildIndexerSearchQueryAttempts } =
-  await import("../search.js");
+const {
+  searchAllIndexers,
+  filterBlacklistedReleases,
+  buildIndexerSearchQueryAttempts,
+  getReleaseGroupSearchTerms,
+} = await import("../search.js");
 const { storage } = await import("../storage.js");
 const { torznabClient } = await import("../torznab.js");
 const { newznabClient } = await import("../newznab.js");
@@ -496,6 +500,117 @@ describe("Search Module - searchAllIndexers", () => {
     ]);
   });
 
+  it("searches release-group variants before wide no-category fallback", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
+      async (_indexers, options) => {
+        if (options.query === "Far Far West SKIDROW" && !options.disableCategoryFilter) {
+          return makeNewznabResponse([
+            {
+              title: "Far.Far.West-SKIDROW",
+              link: "http://usenet.example.com/far-far-west",
+              publishDate: "2024-01-01T00:00:00Z",
+              size: 2000000,
+              grabs: 5,
+              category: ["4050"],
+              guid: "guid-far-far-west",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+        return makeNewznabResponse([]);
+      }
+    );
+
+    const result = await searchAllIndexers({
+      query: "Far Far West",
+      customFormats: [
+        {
+          id: "group-skidrow",
+          name: "Release group: SKIDROW",
+          description: "",
+          conditionType: "release_group",
+          matcherMode: "exact",
+          matcherValue: "SKIDROW",
+          score: 75,
+          enabled: true,
+          hardReject: false,
+          builtIn: false,
+        },
+      ],
+    });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      title: "Far.Far.West-SKIDROW",
+      querySource: "release-group",
+    });
+    expect(result.diagnostics.attempts.map((attempt) => attempt.querySource)).toEqual([
+      "title",
+      "release-group",
+      "release-group",
+    ]);
+    expect(result.diagnostics.attempts.some((attempt) => attempt.categories === null)).toBe(false);
+    expect(result.diagnostics.releaseGroupSearchedTerms).toEqual(["SKIDROW"]);
+    expect(result.diagnostics.usenetPosterEmailsAreTrusted).toBe(false);
+  });
+
+  it("uses wide no-category fallback only after exact and release-group attempts fail", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
+      async (_indexers, options) => {
+        if (options.query === "Far Far West" && options.disableCategoryFilter) {
+          return makeNewznabResponse([
+            {
+              title: "Far.Far.West-SKIDROW",
+              link: "http://usenet.example.com/far-far-west",
+              publishDate: "2024-01-01T00:00:00Z",
+              size: 2000000,
+              grabs: 5,
+              category: [],
+              guid: "guid-far-far-west",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+        return makeNewznabResponse([]);
+      }
+    );
+
+    const result = await searchAllIndexers({
+      query: "Far Far West",
+      customFormats: [
+        {
+          id: "group-skidrow",
+          name: "Release group: SKIDROW",
+          description: "",
+          conditionType: "release_group",
+          matcherMode: "exact",
+          matcherValue: "SKIDROW",
+          score: 75,
+          enabled: true,
+          hardReject: false,
+          builtIn: false,
+        },
+      ],
+    });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].querySource).toBe("title");
+    expect(result.diagnostics.attempts.map((attempt) => attempt.querySource)).toEqual([
+      "title",
+      "release-group",
+      "release-group",
+      "title",
+    ]);
+    expect(result.diagnostics.attempts.at(-1)).toMatchObject({
+      query: "Far Far West",
+      categories: null,
+    });
+  });
+
   it("should aggregate errors from indexers", async () => {
     vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeTorznabIndexer()]);
     vi.mocked(torznabClient.searchMultipleIndexers).mockResolvedValue(
@@ -772,13 +887,60 @@ describe("buildIndexerSearchQueryAttempts", () => {
       buildIndexerSearchQueryAttempts({
         query: "Control: Ultimate Edition",
         xrelTrustedReleaseTitles: ["Control.Ultimate.Edition-CODEX", "control ultimate edition"],
+        customFormats: [
+          {
+            id: "group-skidrow",
+            name: "Release group: SKIDROW",
+            description: "",
+            conditionType: "release_group",
+            matcherMode: "exact",
+            matcherValue: "SKIDROW",
+            score: 75,
+            enabled: true,
+            hardReject: false,
+            builtIn: false,
+          },
+        ],
       })
     ).toEqual([
       { query: "Control.Ultimate.Edition-CODEX", source: "xrel-release-name" },
       { query: "control ultimate edition", source: "xrel-release-name" },
       { query: "Control: Ultimate Edition", source: "title" },
       { query: "Control", source: "base-title" },
+      { query: "Control: Ultimate Edition SKIDROW", source: "release-group" },
+      { query: "control.ultimate.edition-SKIDROW", source: "release-group" },
     ]);
+  });
+
+  it("derives release-group search terms from positive enabled custom formats only", () => {
+    expect(
+      getReleaseGroupSearchTerms([
+        {
+          id: "group-skidrow",
+          name: "Release group: SKIDROW",
+          description: "",
+          conditionType: "release_group",
+          matcherMode: "exact",
+          matcherValue: "skidrow",
+          score: 75,
+          enabled: true,
+          hardReject: false,
+          builtIn: false,
+        },
+        {
+          id: "blocked",
+          name: "Blocked group",
+          description: "",
+          conditionType: "release_group",
+          matcherMode: "exact",
+          matcherValue: "badgroup",
+          score: -100,
+          enabled: true,
+          hardReject: true,
+          builtIn: false,
+        },
+      ])
+    ).toEqual(["SKIDROW"]);
   });
 });
 

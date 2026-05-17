@@ -588,7 +588,12 @@ export interface SearchResultItem {
   matchedQueries?: string[];
 }
 
-export type SearchQuerySource = "title" | "normalized-title" | "base-title" | "xrel-release-name";
+export type SearchQuerySource =
+  | "title"
+  | "normalized-title"
+  | "base-title"
+  | "release-group"
+  | "xrel-release-name";
 
 export interface SearchAttemptDiagnostic {
   indexerName: string;
@@ -608,6 +613,8 @@ export interface SearchDiagnostics {
   xrelTrustedReleaseCount?: number;
   xrelSearchedReleaseTitles?: string[];
   xrelMatchedReleaseTitles?: string[];
+  releaseGroupSearchedTerms?: string[];
+  usenetPosterEmailsAreTrusted?: boolean;
   xrelError?: string;
 }
 

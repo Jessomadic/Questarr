@@ -96,8 +96,10 @@ interface DownloadItem {
   poster?: string;
   group?: string;
   releaseDecision?: ReleaseDecision;
-  querySource?: "title" | "normalized-title" | "base-title" | "xrel-release-name";
-  querySources?: Array<"title" | "normalized-title" | "base-title" | "xrel-release-name">;
+  querySource?: "title" | "normalized-title" | "base-title" | "release-group" | "xrel-release-name";
+  querySources?: Array<
+    "title" | "normalized-title" | "base-title" | "release-group" | "xrel-release-name"
+  >;
   matchedQueries?: string[];
 }
 
@@ -126,6 +128,7 @@ function formatDate(dateString: string): string {
 
 function querySourceLabel(source: DownloadItem["querySource"]): string {
   if (source === "xrel-release-name") return "xREL query";
+  if (source === "release-group") return "Release group query";
   if (source === "normalized-title") return "Normalized title";
   if (source === "base-title") return "Base title";
   return "Title query";
@@ -924,6 +927,27 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                               </div>
                             </div>
                           )}
+                        {searchResults.diagnostics.releaseGroupSearchedTerms &&
+                          searchResults.diagnostics.releaseGroupSearchedTerms.length > 0 && (
+                            <div className="rounded border bg-muted/30 p-2">
+                              <div className="font-medium text-foreground">
+                                Release group query terms
+                              </div>
+                              <div>
+                                {searchResults.diagnostics.releaseGroupSearchedTerms.join(", ")}
+                              </div>
+                            </div>
+                          )}
+                        {searchResults.diagnostics.usenetPosterEmailsAreTrusted === false && (
+                          <div className="rounded border bg-muted/30 p-2">
+                            <div className="font-medium text-foreground">
+                              Usenet poster emails are scoring signals only
+                            </div>
+                            <div>
+                              Poster email fields are not treated as verified uploader identities.
+                            </div>
+                          </div>
+                        )}
                         {searchResults.diagnostics.attempts.map((attempt, index) => (
                           <div
                             key={`${attempt.indexerName}-${attempt.query}-${index}`}
