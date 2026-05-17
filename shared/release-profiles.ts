@@ -549,22 +549,19 @@ function hasAllTokensWithCounts(haystack: string[], needle: string[]): boolean {
   return true;
 }
 
-/**
- * Classifies whether a release title is the requested game or a likely sequel/spin-off.
- * Base-title requests are strict: "Dishonored" will not accept "Dishonored 2" or
- * "Dishonored Death of the Outsider", while exact sequel/subtitle requests still pass.
- */
-export function classifyReleaseTitleMatch(title: string, gameTitle: string): ReleaseTitleMatch {
-  const normalizedGame = normalizeTitle(gameTitle);
-  const normalizedTitle = normalizeTitle(title);
-  const cleanedRelease = cleanReleaseName(title);
-  const normalizedCleanTitle = normalizeTitle(cleanedRelease);
+function stripReleaseGroupSuffix(title: string): string {
+  return title.replace(/-[a-zA-Z0-9]+(?:\[[a-zA-Z0-9]+\])?$/, "");
+}
 
-  if (!normalizedGame || !normalizedTitle) return "mismatch";
-  if (normalizedTitle === normalizedGame || normalizedCleanTitle === normalizedGame) return "exact";
+function classifyNormalizedReleaseTitle(
+  normalizedReleaseTitle: string,
+  normalizedGame: string,
+  gameTokens: string[]
+): ReleaseTitleMatch {
+  if (!normalizedReleaseTitle) return "mismatch";
+  if (normalizedReleaseTitle === normalizedGame) return "exact";
 
-  const gameTokens = normalizedGame.split(" ").filter(Boolean);
-  const releaseTokens = normalizedCleanTitle.split(" ").filter(Boolean);
+  const releaseTokens = normalizedReleaseTitle.split(" ").filter(Boolean);
   const sequenceIndex = tokenSequenceIndex(releaseTokens, gameTokens);
 
   if (sequenceIndex >= 0) {
@@ -584,6 +581,44 @@ export function classifyReleaseTitleMatch(title: string, gameTitle: string): Rel
   }
 
   return "mismatch";
+}
+
+/**
+ * Classifies whether a release title is the requested game or a likely sequel/spin-off.
+ * Base-title requests are strict: "Dishonored" will not accept "Dishonored 2" or
+ * "Dishonored Death of the Outsider", while exact sequel/subtitle requests still pass.
+ */
+export function classifyReleaseTitleMatch(title: string, gameTitle: string): ReleaseTitleMatch {
+  const normalizedGame = normalizeTitle(gameTitle);
+  const normalizedTitle = normalizeTitle(title);
+
+  if (!normalizedGame || !normalizedTitle) return "mismatch";
+
+  const gameTokens = normalizedGame.split(" ").filter(Boolean);
+  const candidateTitles = [
+    // Preserve title-bearing edition/remaster words while still ignoring the scene group suffix.
+    normalizeTitle(stripReleaseGroupSuffix(title)),
+    // Then try the heavier cleanup, which strips common metadata like versions/platforms.
+    normalizeTitle(cleanReleaseName(title)),
+    normalizedTitle,
+  ];
+  const seen = new Set<string>();
+  let ambiguous = false;
+
+  for (const candidateTitle of candidateTitles) {
+    if (!candidateTitle || seen.has(candidateTitle)) continue;
+    seen.add(candidateTitle);
+
+    const candidateMatch = classifyNormalizedReleaseTitle(
+      candidateTitle,
+      normalizedGame,
+      gameTokens
+    );
+    if (candidateMatch === "exact" || candidateMatch === "contains") return candidateMatch;
+    if (candidateMatch === "ambiguous-title") ambiguous = true;
+  }
+
+  return ambiguous ? "ambiguous-title" : "mismatch";
 }
 
 function termIsPresent(title: string, term: string): boolean {

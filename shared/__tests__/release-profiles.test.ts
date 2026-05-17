@@ -141,6 +141,22 @@ describe("release profile evaluation", () => {
     ).toBe(true);
   });
 
+  it("accepts exact remaster titles before stripping remaster metadata", () => {
+    const decision = evaluateRelease({
+      title: "The.Elder.Scrolls.IV.Oblivion.Remastered-RUNE",
+      gameTitle: "The Elder Scrolls IV: Oblivion Remastered",
+      category: ["4050"],
+      downloadType: "usenet",
+      grabs: 337,
+      xrelTrustedReleaseTitles: ["The.Elder.Scrolls.IV.Oblivion.Remastered-RUNE"],
+    });
+
+    expect(decision.accepted).toBe(true);
+    expect(decision.titleMatch).toBe("exact");
+    expect(decision.xrelMatchedRelease).toBe("The.Elder.Scrolls.IV.Oblivion.Remastered-RUNE");
+    expect(decision.rejectionReasons).not.toContain("Release title does not match the game title");
+  });
+
   it("accepts label-based game categories without a numeric category id", () => {
     const decision = evaluateRelease({
       title: "DISHONORED.2-STEAMPUNKS",
