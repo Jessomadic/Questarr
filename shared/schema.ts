@@ -611,6 +611,7 @@ export interface SearchDiagnostics {
   totalBeforeBlacklist?: number;
   blacklistedCount?: number;
   removedNonGameCategoryCount?: number;
+  removedTitleMismatchCount?: number;
   xrelTrustedReleaseCount?: number;
   xrelCandidateReleaseCount?: number;
   xrelSearchedReleaseTitles?: string[];

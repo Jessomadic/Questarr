@@ -11,6 +11,7 @@ import {
   DEFAULT_RELEASE_PROFILE,
   DEFAULT_CUSTOM_FORMATS,
   classifyIndexerCategories,
+  classifyReleaseTitleMatch,
   evaluateRelease,
   type CustomFormat,
   type ReleaseDecision,
@@ -76,6 +77,7 @@ export interface SearchDiagnostics {
   xrelMatchedReleaseTitles?: string[];
   releaseGroupSearchedTerms?: string[];
   removedNonGameCategoryCount?: number;
+  removedTitleMismatchCount?: number;
   usenetPosterEmailsAreTrusted?: boolean;
   xrelError?: string;
 }
@@ -400,8 +402,12 @@ function annotateAttemptItems(items: SearchItem[], attempt: SearchQueryAttempt):
   }));
 }
 
-function hasGameCategorySearchItem(items: SearchItem[]): boolean {
-  return items.some((item) => classifyIndexerCategories(item.category) === "game");
+function hasViableGameSearchItem(items: SearchItem[], gameTitle: string): boolean {
+  return items.some((item) => {
+    if (classifyIndexerCategories(item.category) !== "game") return false;
+    const titleMatch = classifyReleaseTitleMatch(item.title, gameTitle);
+    return titleMatch !== "mismatch" && titleMatch !== "ambiguous-title";
+  });
 }
 
 function attemptCategoriesLabel(
@@ -505,7 +511,8 @@ async function runAttemptWithCategoryFallback(
   diagnostics.push(scoped.diagnostic);
   errors.push(...scoped.errors);
   const collectedItems = [...scoped.items];
-  if (hasGameCategorySearchItem(scoped.items) || scoped.errors.length > 0) {
+  const gameTitle = options.gameTitle ?? options.query;
+  if (hasViableGameSearchItem(scoped.items, gameTitle) || scoped.errors.length > 0) {
     return { items: collectedItems, errors, diagnostics };
   }
 
@@ -514,7 +521,7 @@ async function runAttemptWithCategoryFallback(
     diagnostics.push(broad.diagnostic);
     errors.push(...broad.errors);
     collectedItems.push(...broad.items);
-    if (hasGameCategorySearchItem(broad.items) || broad.errors.length > 0) {
+    if (hasViableGameSearchItem(broad.items, gameTitle) || broad.errors.length > 0) {
       return { items: collectedItems, errors, diagnostics };
     }
   }
@@ -554,6 +561,7 @@ async function searchIndexerWithFallbacks(
   const allDiagnostics: SearchAttemptDiagnostic[] = [];
   const allErrors: string[] = [];
   const allItems: SearchItem[] = [];
+  const gameTitle = options.gameTitle ?? options.query;
 
   for (const attempt of xrelAttempts) {
     const result = await runAttemptWithCategoryFallback(
@@ -569,7 +577,7 @@ async function searchIndexerWithFallbacks(
     if (result.errors.length > 0 && allItems.length === 0) break;
   }
 
-  if (hasGameCategorySearchItem(allItems)) {
+  if (hasViableGameSearchItem(allItems, gameTitle)) {
     return { items: dedupeSearchItems(allItems), errors: allErrors, diagnostics: allDiagnostics };
   }
 
@@ -601,7 +609,7 @@ async function searchIndexerWithFallbacks(
     if (result.errors.length > 0 && allItems.length === 0) break;
   }
 
-  if (hasGameCategorySearchItem(allItems)) {
+  if (hasViableGameSearchItem(allItems, gameTitle)) {
     return { items: dedupeSearchItems(allItems), errors: allErrors, diagnostics: allDiagnostics };
   }
 
@@ -619,7 +627,7 @@ async function searchIndexerWithFallbacks(
     if (result.errors.length > 0 && allItems.length === 0) break;
   }
 
-  if (hasGameCategorySearchItem(allItems)) {
+  if (hasViableGameSearchItem(allItems, gameTitle)) {
     return { items: dedupeSearchItems(allItems), errors: allErrors, diagnostics: allDiagnostics };
   }
 
@@ -633,7 +641,7 @@ async function searchIndexerWithFallbacks(
     allDiagnostics.push(...result.diagnostics);
     allErrors.push(...result.errors);
     allItems.push(...result.items);
-    if (hasGameCategorySearchItem(result.items) || result.errors.length > 0) break;
+    if (hasViableGameSearchItem(result.items, gameTitle) || result.errors.length > 0) break;
   }
 
   return { items: dedupeSearchItems(allItems), errors: allErrors, diagnostics: allDiagnostics };
@@ -694,7 +702,13 @@ export async function searchAllIndexers(
     );
   }
 
-  gameCategoryItems.sort(searchItemSort);
+  const titleMatchedItems = gameCategoryItems.filter((item) => {
+    const titleMatch = item.releaseDecision?.titleMatch;
+    return titleMatch !== "mismatch" && titleMatch !== "ambiguous-title";
+  });
+  const removedTitleMismatchCount = gameCategoryItems.length - titleMatchedItems.length;
+
+  titleMatchedItems.sort(searchItemSort);
   const xrelQueryAttempts = buildIndexerSearchQueryAttempts({
     query: options.query,
     xrelSearchReleaseTitles: options.xrelSearchReleaseTitles,
@@ -704,20 +718,21 @@ export async function searchAllIndexers(
   const releaseGroupSearchTerms = getReleaseGroupSearchTerms(options.customFormats ?? []);
   const xrelMatchedReleaseTitles = Array.from(
     new Set(
-      gameCategoryItems
+      titleMatchedItems
         .map((item) => item.releaseDecision?.xrelMatchedRelease)
         .filter((title): title is string => Boolean(title))
     )
   );
 
   return {
-    items: gameCategoryItems.slice(offset, offset + limit),
-    total: gameCategoryItems.length,
+    items: titleMatchedItems.slice(offset, offset + limit),
+    total: titleMatchedItems.length,
     offset,
     errors: combinedErrors,
     diagnostics: {
       attempts: diagnostics,
       removedNonGameCategoryCount,
+      removedTitleMismatchCount,
       ...(options.xrelTrustedReleaseTitles
         ? { xrelTrustedReleaseCount: options.xrelTrustedReleaseTitles.length }
         : {}),
