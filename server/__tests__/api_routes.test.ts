@@ -1847,6 +1847,51 @@ describe("API Routes - Extended Coverage", () => {
       expect(response.body.diagnostics.xrelCandidateReleaseCount).toBe(3);
     });
 
+    it("should use xREL P2P release names for sequel searches without base-game drift", async () => {
+      vi.mocked(xrelClient.searchReleases).mockResolvedValue([
+        {
+          id: "xrel-base",
+          dirname: "Subnautica-CODEX",
+          link_href: "https://www.xrel.to/game-nfo/base.html",
+          time: 1,
+          group_name: "CODEX",
+          source: "scene",
+          ext_info: { type: "master_game", title: "Subnautica" },
+        },
+        {
+          id: "xrel-subnautica-2",
+          dirname: "Subnautica.2.Build.23057982-P2P",
+          link_href: "https://www.xrel.to/p2p/subnautica-2/nfo.html",
+          time: 2,
+          group_name: "P2P",
+          source: "p2p",
+          ext_info: { type: "master_game", title: "Subnautica 2" },
+        },
+      ]);
+      vi.mocked(searchAllIndexers).mockResolvedValue({
+        items: [],
+        total: 0,
+        errors: [],
+        diagnostics: { attempts: [] },
+      });
+
+      const response = await request(app).get("/api/search?query=Subnautica+2");
+
+      expect(response.status).toBe(200);
+      expect(xrelClient.searchReleases).toHaveBeenCalledWith(
+        "Subnautica 2",
+        expect.objectContaining({ scene: true, p2p: true })
+      );
+      expect(searchAllIndexers).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: "Subnautica 2",
+          gameTitle: "Subnautica 2",
+          xrelTrustedReleaseTitles: ["Subnautica.2.Build.23057982-P2P"],
+          xrelSearchReleaseTitles: ["Subnautica.2.Build.23057982-P2P"],
+        })
+      );
+    });
+
     it("should filter blacklisted releases when gameId belongs to user", async () => {
       const mockGame = { id: "game-1", userId: "user-1", title: "Test Game" };
       vi.mocked(storage.getGame).mockResolvedValue(mockGame as any);

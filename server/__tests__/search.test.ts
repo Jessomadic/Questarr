@@ -155,7 +155,7 @@ describe("Search Module - searchAllIndexers", () => {
       ])
     );
 
-    const result = await searchAllIndexers({ query: "test game" });
+    const result = await searchAllIndexers({ query: "test usenet game" });
 
     expect(result.items).toHaveLength(1);
     expect(result.items[0]).toMatchObject({
@@ -221,7 +221,7 @@ describe("Search Module - searchAllIndexers", () => {
     vi.mocked(torznabClient.searchMultipleIndexers).mockResolvedValue(
       makeTorznabResponse([
         {
-          title: "Old Game",
+          title: "Game-OLD",
           link: "http://example.com/old",
           pubDate: "2024-01-01T00:00:00Z",
           guid: "guid-old",
@@ -230,7 +230,7 @@ describe("Search Module - searchAllIndexers", () => {
           category: "4000",
         },
         {
-          title: "New Game",
+          title: "Game-NEW",
           link: "http://example.com/new",
           pubDate: "2024-01-10T00:00:00Z",
           guid: "guid-new",
@@ -244,8 +244,8 @@ describe("Search Module - searchAllIndexers", () => {
     const result = await searchAllIndexers({ query: "game" });
 
     expect(result.items).toHaveLength(2);
-    expect(result.items[0].title).toBe("New Game");
-    expect(result.items[1].title).toBe("Old Game");
+    expect(result.items[0].title).toBe("Game-NEW");
+    expect(result.items[1].title).toBe("Game-OLD");
   });
 
   it("should sort accepted profile matches above newer rejected Newznab noise", async () => {
@@ -675,7 +675,7 @@ describe("Search Module - searchAllIndexers", () => {
     });
   });
 
-  it("keeps title-mismatch hard rejects from carrying positive-looking scores", async () => {
+  it("removes title-mismatch hard rejects from manual search results", async () => {
     vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
     vi.mocked(newznabClient.searchMultipleIndexers).mockResolvedValue(
       makeNewznabResponse([
@@ -697,12 +697,76 @@ describe("Search Module - searchAllIndexers", () => {
       query: "R.I.P.: Reincarnation Insurance Program",
     });
 
-    expect(result.items).toHaveLength(1);
-    expect(result.items[0].releaseDecision).toMatchObject({
-      accepted: false,
-      titleMatch: "mismatch",
+    expect(result.items).toHaveLength(0);
+    expect(result.total).toBe(0);
+    expect(result.diagnostics.removedTitleMismatchCount).toBe(1);
+  });
+
+  it("keeps searching when early attempts return only wrong game titles", async () => {
+    vi.mocked(storage.getEnabledIndexers).mockResolvedValue([makeNewznabIndexer()]);
+    vi.mocked(newznabClient.searchMultipleIndexers).mockImplementation(
+      async (_indexers, options) => {
+        if (options.query === "Subnautica 2") {
+          return makeNewznabResponse([
+            {
+              title: "Subnautica-CODEX",
+              link: "http://usenet.example.com/subnautica",
+              publishDate: "2018-01-31T00:00:00Z",
+              size: 7_410_000_000,
+              grabs: 74,
+              category: ["4050"],
+              guid: "guid-subnautica",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+
+        if (options.query === "Subnautica 2 P2P") {
+          return makeNewznabResponse([
+            {
+              title: "Subnautica.2.Build.23057982-P2P",
+              link: "http://usenet.example.com/subnautica-2",
+              publishDate: "2026-05-12T00:00:00Z",
+              size: 15_670_000_000,
+              grabs: 2,
+              category: ["PC > Games", "4050"],
+              guid: "guid-subnautica-2",
+              indexerId: "newznab-1",
+              indexerName: "Newznab Indexer",
+            },
+          ]);
+        }
+
+        return makeNewznabResponse([]);
+      }
+    );
+
+    const result = await searchAllIndexers({
+      query: "Subnautica 2",
+      customFormats: [
+        {
+          id: "group-p2p",
+          name: "Release group: P2P",
+          description: "",
+          conditionType: "release_group",
+          matcherMode: "exact",
+          matcherValue: "P2P",
+          score: 75,
+          enabled: true,
+          hardReject: false,
+          builtIn: false,
+        },
+      ],
     });
-    expect(result.items[0].releaseDecision?.score).toBeLessThanOrEqual(-100);
+
+    expect(result.items.map((item) => item.title)).toEqual(["Subnautica.2.Build.23057982-P2P"]);
+    expect(result.diagnostics.removedTitleMismatchCount).toBe(1);
+    expect(result.diagnostics.attempts.map((attempt) => attempt.querySource)).toEqual([
+      "title",
+      "release-group",
+      "release-group",
+    ]);
   });
 
   it("should aggregate errors from indexers", async () => {
@@ -711,7 +775,7 @@ describe("Search Module - searchAllIndexers", () => {
       makeTorznabResponse([], ["Connection timeout", "Rate limit exceeded"])
     );
 
-    const result = await searchAllIndexers({ query: "test" });
+    const result = await searchAllIndexers({ query: "test usenet game" });
 
     expect(result.errors).toHaveLength(2);
     expect(result.errors).toContain("Connection timeout");
@@ -736,7 +800,7 @@ describe("Search Module - searchAllIndexers", () => {
       ])
     );
 
-    const result = await searchAllIndexers({ query: "test" });
+    const result = await searchAllIndexers({ query: "test game" });
 
     expect(result.items).toHaveLength(1);
     expect(result.items[0].comments).toBe("http://torznab.example.com/details/12345");
@@ -791,7 +855,7 @@ describe("Search Module - searchAllIndexers", () => {
       ])
     );
 
-    const result = await searchAllIndexers({ query: "test game" });
+    const result = await searchAllIndexers({ query: "game title" });
 
     expect(result.items).toHaveLength(1);
     expect(result.items[0].group).toBe("RELGROUP");
@@ -896,7 +960,7 @@ describe("Search Module - searchAllIndexers", () => {
       ])
     );
 
-    const result = await searchAllIndexers({ query: "usenet game" });
+    const result = await searchAllIndexers({ query: "usenet game no files" });
 
     expect(result.items).toHaveLength(1);
     expect(result.items[0].files).toBeUndefined();

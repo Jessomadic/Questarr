@@ -320,7 +320,7 @@ describe("Usenet Integration", () => {
         errors: [],
       });
 
-      const results = await searchAllIndexers({ query: "test" });
+      const results = await searchAllIndexers({ query: "test game" });
 
       expect(results.items[0].downloadType).toBe("usenet");
       expect(results.items[0].grabs).toBe(10);
