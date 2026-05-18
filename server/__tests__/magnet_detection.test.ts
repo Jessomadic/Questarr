@@ -134,6 +134,34 @@ describe("Magnet Detection and Redirect Handling in QBittorrentClient", () => {
     expect(fetchMock.mock.calls[3][0]).toBe(fixedUrl);
   });
 
+  it("should encode literal plus signs only in Prowlarr link parameters", async () => {
+    const prowlarrUrl = "http://prowlarr.local:9696/1/download?apikey=secret&link=abc+def+ghi";
+    const fixedProwlarrUrl =
+      "http://prowlarr.local:9696/1/download?apikey=secret&link=abc%2Bdef%2Bghi";
+
+    fetchMock
+      .mockResolvedValueOnce(mockAuthSuccess())
+      .mockResolvedValueOnce(mockAddTorrentFail())
+      .mockResolvedValueOnce(
+        createResponse({
+          ok: true,
+          status: 200,
+          headersMap: { "content-disposition": 'attachment; filename="test.torrent"' },
+          arrayBuffer: new ArrayBuffer(10),
+        })
+      )
+      .mockResolvedValueOnce(mockAddTorrentSuccess());
+
+    const result = await DownloaderManager.addDownload(qbDownloader, {
+      url: prowlarrUrl,
+      title: "Test Game",
+    });
+
+    expect(result).not.toBeNull();
+    expect(fetchMock.mock.calls[2][0]).toBe(fixedProwlarrUrl);
+    expect(fetchMock.mock.calls.every((call: unknown[]) => call[0] !== prowlarrUrl)).toBe(true);
+  });
+
   it("should detect magnet link redirects and handle them", async () => {
     const startUrl = "http://indexer.com/download/123";
     const magnetLink = "magnet:?xt=urn:btih:ABCDEF1234567890ABCDEF1234567890ABCDEF12&dn=Test+Game";

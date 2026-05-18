@@ -32,8 +32,24 @@ fi
 
 # Ensure the data directory exists and key directories are owned by the correct user
 mkdir -p /app/data
-chown questarr:questarr /app
-chown -R questarr:questarr /app/data
+
+QUESTARR_UID=$(id -u questarr)
+QUESTARR_GID=$(id -g questarr)
+
+# Only chown /app if ownership does not already match. This avoids failures on
+# NFS mounts with root squash while preserving the intended container ownership.
+APP_OWNER_UID=$(stat -c '%u' /app)
+APP_OWNER_GID=$(stat -c '%g' /app)
+if [ "$APP_OWNER_UID" != "$QUESTARR_UID" ] || [ "$APP_OWNER_GID" != "$QUESTARR_GID" ]; then
+  echo "Setting ownership of /app to questarr:questarr"
+  chown questarr:questarr /app
+fi
+
+# Recursively fix /app/data only when at least one inode has mismatched ownership.
+if find /app/data \( ! -uid "$QUESTARR_UID" -o ! -gid "$QUESTARR_GID" \) -print -quit 2>/dev/null | grep -q .; then
+  echo "Setting ownership of /app/data to questarr:questarr"
+  chown -R questarr:questarr /app/data
+fi
 
 # Drop root privileges and exec the CMD as questarr
 exec su-exec questarr "$@"

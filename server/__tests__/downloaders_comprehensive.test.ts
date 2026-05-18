@@ -384,6 +384,8 @@ describe("Downloader Comprehensive Tests", () => {
 
       expect(result.success).toBe(true);
       expect(result.id).toBe("nzo123");
+      expect(Buffer.isBuffer(fetchMock.mock.calls[1][1].body)).toBe(true);
+      expect(fetchMock.mock.calls[1][1].headers["Content-Type"]).toContain("multipart/form-data");
     });
 
     it("should handle duplicate NZB as success", async () => {
