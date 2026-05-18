@@ -105,6 +105,7 @@ import { steamRoutes } from "./steam-routes.js";
 import { pcgamingwikiRouter } from "./pcgamingwiki-router.js";
 import { checkForUpdate, downloadUpdate, installUpdate } from "./updater.js";
 import { getInstalledVersion } from "./version.js";
+import { startArchiveExtraction } from "./extraction.js";
 import {
   checkDownloadStatus,
   checkGameUpdates,
@@ -3110,6 +3111,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error getting download details:", error);
       res.status(500).json({ error: "Failed to get download details" });
+    }
+  });
+
+  // Start extraction for a completed SABnzbd/NZBGet item that still contains an archive.
+  app.post("/api/downloaders/:id/downloads/:downloadId/extract", async (req, res) => {
+    try {
+      const { id, downloadId } = req.params;
+      const downloader = await storage.getDownloader(id);
+
+      if (!downloader) {
+        return res.status(404).json({ error: "Downloader not found" });
+      }
+
+      const download = await DownloaderManager.getDownloadStatus(downloader, downloadId);
+      if (!download) {
+        return res.status(404).json({ error: "Download not found" });
+      }
+
+      if (download.status !== "completed") {
+        return res.status(409).json({ error: "Download must be completed before extraction" });
+      }
+
+      if (!download.downloadDir) {
+        return res.status(409).json({
+          error: "Downloader did not provide a completed download folder for extraction",
+        });
+      }
+
+      const extraction = await startArchiveExtraction(
+        `${downloader.type}:${downloader.id}:${download.id}`,
+        download.downloadDir
+      );
+
+      res.status(extraction.state === "extracting" ? 202 : 200).json({ extraction });
+    } catch (error) {
+      routesLogger.error({ error }, "error starting download extraction");
+      res.status(500).json({ error: "Failed to start extraction" });
     }
   });
 
