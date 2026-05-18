@@ -14,7 +14,7 @@ export const IGDB_EARLY_ACCESS_STATUS = 4;
 
 // Shared field list for all IGDB game queries
 const IGDB_GAME_FIELDS =
-  "name, summary, cover.url, first_release_date, rating, aggregated_rating, aggregated_rating_count, platforms.name, genres.name, screenshots.url, websites.url, websites.category, involved_companies.company.name, involved_companies.developer, involved_companies.publisher, status";
+  "name, summary, cover.url, first_release_date, rating, aggregated_rating, aggregated_rating_count, platforms.name, genres.name, screenshots.url, websites.url, websites.category, involved_companies.company.name, involved_companies.developer, involved_companies.publisher, status, category, version_parent, version_parent.name";
 
 export interface IGDBGame {
   id: number;
@@ -50,6 +50,8 @@ export interface IGDBGame {
     publisher: boolean;
   }>;
   status?: number;
+  category?: number;
+  version_parent?: number | { id: number; name?: string };
 }
 
 interface IGDBAuthResponse {
@@ -301,6 +303,56 @@ class IGDBClient {
     });
   }
 
+  private getVersionParentId(game: IGDBGame): number | null {
+    const parent = game.version_parent;
+    if (typeof parent === "number") return parent;
+    if (parent && typeof parent.id === "number") return parent.id;
+    return null;
+  }
+
+  private async canonicalizeVersionedGames(
+    results: IGDBGame[],
+    limit: number
+  ): Promise<IGDBGame[]> {
+    if (results.length === 0) return results;
+
+    const gamesById = new Map(results.map((game) => [game.id, game]));
+    const parentIds = Array.from(
+      new Set(
+        results
+          .map((game) => this.getVersionParentId(game))
+          .filter((id): id is number => id !== null && !gamesById.has(id))
+      )
+    );
+
+    if (parentIds.length > 0) {
+      try {
+        const parents = await this.getGamesByIds(parentIds);
+        for (const parent of parents) {
+          gamesById.set(parent.id, parent);
+        }
+      } catch (error) {
+        igdbLogger.warn({ parentIds, error }, "failed to fetch IGDB version parents");
+      }
+    }
+
+    const uniqueCanonicalGames: IGDBGame[] = [];
+    const seenIds = new Set<number>();
+
+    for (const game of results) {
+      const parentId = this.getVersionParentId(game);
+      const canonicalGame = parentId ? (gamesById.get(parentId) ?? game) : game;
+
+      if (seenIds.has(canonicalGame.id)) continue;
+      seenIds.add(canonicalGame.id);
+      uniqueCanonicalGames.push(canonicalGame);
+
+      if (uniqueCanonicalGames.length >= limit) break;
+    }
+
+    return uniqueCanonicalGames;
+  }
+
   async searchGames(query: string, limit: number = 20): Promise<IGDBGame[]> {
     if (!(await this.ensureConfigured())) {
       igdbLogger.warn("IGDB credentials not configured, skipping search");
@@ -351,7 +403,7 @@ class IGDBClient {
             { approach: i + 1, query: sanitizedQuery, resultCount: results.length },
             `search approach ${i + 1} found ${results.length} results`
           );
-          return results;
+          return this.canonicalizeVersionedGames(results, limit);
         }
       } catch {
         igdbLogger.warn(
@@ -422,7 +474,7 @@ class IGDBClient {
             index === self.findIndex((g) => g.id === game.id)
         );
 
-        return uniqueResults.slice(0, limit);
+        return this.canonicalizeVersionedGames(uniqueResults, limit);
       }
     }
 

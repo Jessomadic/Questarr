@@ -141,6 +141,94 @@ describe("IGDBClient - Fallback Mechanism", { timeout: 20000 }, () => {
     expect(results).toHaveLength(0);
   });
 
+  it("canonicalizes edition search results to their base game", async () => {
+    const authResponse = {
+      ok: true,
+      json: async () => ({
+        access_token: "test-token",
+        expires_in: 3600,
+        token_type: "bearer",
+      }),
+    };
+
+    const editionsResponse = {
+      ok: true,
+      json: async () => [
+        {
+          id: 6002,
+          name: "Forza Horizon 6: Premium Edition",
+          version_parent: 6000,
+        },
+        {
+          id: 6003,
+          name: "Forza Horizon 6: Deluxe Edition",
+          version_parent: 6000,
+        },
+      ],
+    };
+
+    const parentResponse = {
+      ok: true,
+      json: async () => [
+        {
+          id: 6000,
+          name: "Forza Horizon 6",
+          summary: "Base game metadata",
+        },
+      ],
+    };
+
+    fetchMock
+      .mockResolvedValueOnce(authResponse)
+      .mockResolvedValueOnce(editionsResponse)
+      .mockResolvedValueOnce(parentResponse);
+
+    const { igdbClient } = await import("../igdb.js");
+    const results = await igdbClient.searchGames("Forza Horizon 6", 10);
+
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      id: 6000,
+      name: "Forza Horizon 6",
+      summary: "Base game metadata",
+    });
+  });
+
+  it("does not collapse similarly named editions without IGDB version metadata", async () => {
+    const authResponse = {
+      ok: true,
+      json: async () => ({
+        access_token: "test-token",
+        expires_in: 3600,
+        token_type: "bearer",
+      }),
+    };
+
+    const gamesResponse = {
+      ok: true,
+      json: async () => [
+        {
+          id: 7001,
+          name: "Example Game Complete Edition",
+        },
+        {
+          id: 7002,
+          name: "Example Game",
+        },
+      ],
+    };
+
+    fetchMock.mockResolvedValueOnce(authResponse).mockResolvedValueOnce(gamesResponse);
+
+    const { igdbClient } = await import("../igdb.js");
+    const results = await igdbClient.searchGames("Example Game", 10);
+
+    expect(results.map((game) => game.name)).toEqual([
+      "Example Game Complete Edition",
+      "Example Game",
+    ]);
+  });
+
   it("should cap total search attempts at MAX_SEARCH_ATTEMPTS (5)", async () => {
     // Mock environment variables
     process.env.IGDB_CLIENT_ID = "test-client-id";
