@@ -59,16 +59,32 @@ describe("archive extraction detection", () => {
     expect(info?.archiveName).toBe("game.part01.rar");
   });
 
-  it("finds nested archive layers in extracted subfolders", async () => {
-    const tempDir = await makeTempDir();
-    const nestedDir = path.join(tempDir, "Forza.Horizon.6-RUNE");
-    await fs.mkdir(nestedDir);
-    await writeFile(path.join(nestedDir, "rune-forza.horizon.6.iso"), 10);
+  it.each([
+    {
+      folderName: "Scene.Release-GROUP",
+      archiveName: "group-scene.release.iso",
+    },
+    {
+      folderName: "Game With Spaces",
+      archiveName: "setup.7z",
+    },
+    {
+      folderName: "Nested.Payload.v1.2",
+      archiveName: "payload.part01.rar",
+    },
+  ])(
+    "finds nested archive layers without depending on a specific release name: $folderName",
+    async ({ folderName, archiveName }) => {
+      const tempDir = await makeTempDir();
+      const nestedDir = path.join(tempDir, folderName);
+      await fs.mkdir(nestedDir);
+      await writeFile(path.join(nestedDir, archiveName), 10);
 
-    const info = await getArchiveExtractionInfo(tempDir);
+      const info = await getArchiveExtractionInfo(tempDir);
 
-    expect(info?.state).toBe("needed");
-    expect(info?.archiveName).toBe("rune-forza.horizon.6.iso");
-    expect(info?.destinationPath).toBe(nestedDir);
-  });
+      expect(info?.state).toBe("needed");
+      expect(info?.archiveName).toBe(archiveName);
+      expect(info?.destinationPath).toBe(nestedDir);
+    }
+  );
 });
