@@ -559,6 +559,9 @@ export interface DownloadExtractionInfo {
   archivePath?: string;
   archiveSize?: number;
   destinationPath?: string;
+  currentLayer?: number;
+  maxLayers?: number;
+  archivesExtracted?: string[];
   message?: string;
   startedAt?: string;
   completedAt?: string;

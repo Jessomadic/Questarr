@@ -58,4 +58,17 @@ describe("archive extraction detection", () => {
     expect(info?.state).toBe("needed");
     expect(info?.archiveName).toBe("game.part01.rar");
   });
+
+  it("finds nested archive layers in extracted subfolders", async () => {
+    const tempDir = await makeTempDir();
+    const nestedDir = path.join(tempDir, "Forza.Horizon.6-RUNE");
+    await fs.mkdir(nestedDir);
+    await writeFile(path.join(nestedDir, "rune-forza.horizon.6.iso"), 10);
+
+    const info = await getArchiveExtractionInfo(tempDir);
+
+    expect(info?.state).toBe("needed");
+    expect(info?.archiveName).toBe("rune-forza.horizon.6.iso");
+    expect(info?.destinationPath).toBe(nestedDir);
+  });
 });

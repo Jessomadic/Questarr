@@ -14,6 +14,7 @@ const ARCHIVE_EXTENSIONS = [
   ".7z",
   ".rar",
   ".001",
+  ".iso",
   ".tar.gz",
   ".tgz",
   ".tar.bz2",
@@ -23,6 +24,8 @@ const ARCHIVE_EXTENSIONS = [
 ];
 
 const runningExtractions = new Map<string, DownloadExtractionInfo>();
+const MAX_EXTRACTION_LAYERS = 5;
+const MAX_ARCHIVE_SCAN_ENTRIES = 5000;
 
 interface ArchiveCandidate {
   path: string;
@@ -46,13 +49,22 @@ function getArchivePriority(fileName: string): number {
   if (lowerName.endsWith(".7z")) return 2;
   if (lowerName.endsWith(".zip")) return 3;
   if (lowerName.endsWith(".tar")) return 4;
+  if (lowerName.endsWith(".iso")) return 5;
   return 5;
 }
 
-async function findArchiveCandidate(completedPath: string): Promise<ArchiveCandidate | null> {
+function normalizeArchivePath(archivePath: string): string {
+  return path.resolve(archivePath).toLowerCase();
+}
+
+async function findArchiveCandidate(
+  completedPath: string,
+  seenArchivePaths = new Set<string>()
+): Promise<ArchiveCandidate | null> {
   const stat = await fs.stat(completedPath);
   if (stat.isFile()) {
     if (!isArchiveName(path.basename(completedPath))) return null;
+    if (seenArchivePaths.has(normalizeArchivePath(completedPath))) return null;
     return {
       path: completedPath,
       name: path.basename(completedPath),
@@ -63,19 +75,35 @@ async function findArchiveCandidate(completedPath: string): Promise<ArchiveCandi
 
   if (!stat.isDirectory()) return null;
 
-  const entries = await fs.readdir(completedPath, { withFileTypes: true });
   const candidates: ArchiveCandidate[] = [];
+  const queue = [completedPath];
+  let scannedEntries = 0;
 
-  for (const entry of entries) {
-    if (!entry.isFile() || !isArchiveName(entry.name)) continue;
-    const archivePath = path.join(completedPath, entry.name);
-    const archiveStat = await fs.stat(archivePath);
-    candidates.push({
-      path: archivePath,
-      name: entry.name,
-      size: archiveStat.size,
-      destinationPath: completedPath,
-    });
+  while (queue.length > 0 && scannedEntries < MAX_ARCHIVE_SCAN_ENTRIES) {
+    const currentDir = queue.shift()!;
+    const entries = await fs.readdir(currentDir, { withFileTypes: true });
+
+    for (const entry of entries) {
+      scannedEntries++;
+      if (scannedEntries > MAX_ARCHIVE_SCAN_ENTRIES) break;
+
+      const entryPath = path.join(currentDir, entry.name);
+      if (entry.isDirectory()) {
+        queue.push(entryPath);
+        continue;
+      }
+
+      if (!entry.isFile() || !isArchiveName(entry.name)) continue;
+      if (seenArchivePaths.has(normalizeArchivePath(entryPath))) continue;
+
+      const archiveStat = await fs.stat(entryPath);
+      candidates.push({
+        path: entryPath,
+        name: entry.name,
+        size: archiveStat.size,
+        destinationPath: currentDir,
+      });
+    }
   }
 
   candidates.sort(
@@ -149,58 +177,145 @@ export async function startArchiveExtraction(
     archivePath: candidate.path,
     archiveSize: candidate.size,
     destinationPath: candidate.destinationPath,
+    currentLayer: 1,
+    maxLayers: MAX_EXTRACTION_LAYERS,
+    archivesExtracted: [],
     startedAt: new Date().toISOString(),
-    message: "Extraction started.",
+    message: `Extraction started for ${candidate.name}.`,
   };
   runningExtractions.set(extractionId, initialState);
 
-  const child = spawn(sevenZipPath, ["x", candidate.path, `-o${candidate.destinationPath}`, "-y"], {
-    windowsHide: true,
-    stdio: ["ignore", "pipe", "pipe"],
+  void extractArchiveLayers({
+    extractionId,
+    sevenZipPath,
+    searchRoot: candidate.destinationPath,
+    firstCandidate: candidate,
+    startedAt: initialState.startedAt!,
   });
 
-  let stderr = "";
-  child.stderr.on("data", (chunk: Buffer) => {
-    stderr += chunk.toString();
-    if (stderr.length > 4000) stderr = stderr.slice(-4000);
-  });
+  return initialState;
+}
 
-  child.on("error", (error) => {
-    const failedState: DownloadExtractionInfo = {
-      ...initialState,
-      state: "error",
-      completedAt: new Date().toISOString(),
-      message: error.message,
+async function extractArchiveLayers({
+  extractionId,
+  sevenZipPath,
+  searchRoot,
+  firstCandidate,
+  startedAt,
+}: {
+  extractionId: string;
+  sevenZipPath: string;
+  searchRoot: string;
+  firstCandidate: ArchiveCandidate;
+  startedAt: string;
+}) {
+  const seenArchivePaths = new Set<string>();
+  const archivesExtracted: string[] = [];
+  let candidate: ArchiveCandidate | null = firstCandidate;
+
+  for (let layer = 1; candidate && layer <= MAX_EXTRACTION_LAYERS; layer++) {
+    const archiveKey = normalizeArchivePath(candidate.path);
+    seenArchivePaths.add(archiveKey);
+
+    const layerState: DownloadExtractionInfo = {
+      state: "extracting",
+      archiveName: candidate.name,
+      archivePath: candidate.path,
+      archiveSize: candidate.size,
+      destinationPath: candidate.destinationPath,
+      currentLayer: layer,
+      maxLayers: MAX_EXTRACTION_LAYERS,
+      archivesExtracted: [...archivesExtracted],
+      startedAt,
+      message: `Extracting layer ${layer}: ${candidate.name}.`,
     };
-    runningExtractions.set(extractionId, failedState);
-    downloadersLogger.error({ error, extractionId }, "Archive extraction failed to start");
-  });
+    runningExtractions.set(extractionId, layerState);
 
-  child.on("exit", (code) => {
-    const completedAt = new Date().toISOString();
-    if (code === 0) {
+    const result = await runSevenZipExtract(sevenZipPath, candidate);
+    if (!result.success) {
+      const errorState: DownloadExtractionInfo = {
+        ...layerState,
+        state: "error",
+        completedAt: new Date().toISOString(),
+        message: result.message,
+      };
+      runningExtractions.set(extractionId, errorState);
+      downloadersLogger.error(
+        { extractionId, code: result.code, archivePath: candidate.path, stderr: result.stderr },
+        "Archive extraction failed"
+      );
+      return;
+    }
+
+    archivesExtracted.push(candidate.name);
+    const nextCandidate = await findArchiveCandidate(searchRoot, seenArchivePaths);
+    if (!nextCandidate) {
       const doneState: DownloadExtractionInfo = {
-        ...initialState,
+        ...layerState,
         state: "extracted",
-        completedAt,
-        message: "Extraction completed.",
+        archivesExtracted,
+        completedAt: new Date().toISOString(),
+        message: `Extraction completed after ${archivesExtracted.length} layer(s).`,
       };
       runningExtractions.set(extractionId, doneState);
       return;
     }
 
-    const errorState: DownloadExtractionInfo = {
-      ...initialState,
-      state: "error",
-      completedAt,
-      message: stderr.trim() || `7za exited with code ${code ?? "unknown"}.`,
-    };
-    runningExtractions.set(extractionId, errorState);
-    downloadersLogger.error(
-      { extractionId, code, archivePath: candidate.path, stderr },
-      "Archive extraction failed"
-    );
-  });
+    candidate = nextCandidate;
+  }
 
-  return initialState;
+  const lastState = runningExtractions.get(extractionId);
+  runningExtractions.set(extractionId, {
+    ...lastState,
+    state: "error",
+    archivesExtracted,
+    completedAt: new Date().toISOString(),
+    message: `Extraction stopped after reaching the ${MAX_EXTRACTION_LAYERS}-layer safety limit.`,
+  });
+}
+
+function runSevenZipExtract(
+  sevenZipPath: string,
+  candidate: ArchiveCandidate
+): Promise<
+  { success: true } | { success: false; code?: number | null; stderr: string; message: string }
+> {
+  return new Promise((resolve) => {
+    const child = spawn(
+      sevenZipPath,
+      ["x", candidate.path, `-o${candidate.destinationPath}`, "-y"],
+      {
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      }
+    );
+
+    let stderr = "";
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString();
+      if (stderr.length > 4000) stderr = stderr.slice(-4000);
+    });
+
+    child.on("error", (error) => {
+      resolve({
+        success: false,
+        stderr,
+        message: error.message,
+      });
+    });
+
+    child.on("exit", (code) => {
+      if (code === 0) {
+        resolve({ success: true });
+        return;
+      }
+
+      resolve({
+        success: false,
+        code,
+        stderr,
+        message: stderr.trim() || `7za exited with code ${code ?? "unknown"}.`,
+      });
+    });
+  });
 }
