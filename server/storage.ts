@@ -48,7 +48,7 @@ import {
 } from "../shared/schema.js";
 import { randomUUID } from "crypto";
 import { db } from "./db.js";
-import { eq, like, or, sql, desc, and, inArray, type SQL } from "drizzle-orm";
+import { eq, like, or, sql, desc, and, gt, lte, inArray, type SQL } from "drizzle-orm";
 import { categorizeDownload } from "../shared/download-categorizer.js";
 import {
   DEFAULT_CUSTOM_FORMATS,
@@ -2233,9 +2233,7 @@ export class DatabaseStorage implements IStorage {
     const [entry] = await db
       .select()
       .from(searchResultCache)
-      .where(
-        and(eq(searchResultCache.cacheKey, cacheKey), sql`${searchResultCache.expiresAt} > ${now}`)
-      );
+      .where(and(eq(searchResultCache.cacheKey, cacheKey), gt(searchResultCache.expiresAt, now)));
     return entry || undefined;
   }
 
@@ -2281,9 +2279,9 @@ export class DatabaseStorage implements IStorage {
     const expired = await db
       .select({ cacheKey: searchResultCache.cacheKey })
       .from(searchResultCache)
-      .where(sql`${searchResultCache.expiresAt} <= ${now}`);
+      .where(lte(searchResultCache.expiresAt, now));
     if (expired.length === 0) return 0;
-    await db.delete(searchResultCache).where(sql`${searchResultCache.expiresAt} <= ${now}`);
+    await db.delete(searchResultCache).where(lte(searchResultCache.expiresAt, now));
     return expired.length;
   }
 }

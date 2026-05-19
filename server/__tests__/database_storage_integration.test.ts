@@ -197,4 +197,57 @@ describe("DatabaseStorage Integration", () => {
     expect(keys.has(`${downloaderId}:hash-x`)).toBe(true);
     expect(keys.size).toBe(1);
   });
+
+  it("search result cache round-trips against SQLite (timestamp_ms columns)", async () => {
+    const userId = randomUUID();
+    await db.insert(users).values({ id: userId, username: "user_" + userId, passwordHash: "hash" });
+    const game = await storage.addGame({
+      title: "Cached Game",
+      status: "wanted",
+      userId,
+      hidden: false,
+    } as InsertGame);
+
+    const now = new Date();
+
+    // Fresh entry: must be readable back. Before the fix this threw
+    // "SQLite3 can only bind numbers, strings, bigints, buffers, and null"
+    // because a Date was bound inside a raw sql`` template.
+    await storage.setSearchResultCache({
+      cacheKey: "fresh-key",
+      userId,
+      gameId: game.id,
+      query: "cached game",
+      expectedSize: null,
+      responseJson: JSON.stringify({ items: [], total: 0, offset: 0 }),
+      cachedAt: now,
+      expiresAt: new Date(now.getTime() + 60_000),
+    });
+
+    const hit = await storage.getFreshSearchResultCache("fresh-key", now);
+    expect(hit).toBeDefined();
+    expect(hit?.gameId).toBe(game.id);
+    expect(JSON.parse(hit!.responseJson)).toEqual({ items: [], total: 0, offset: 0 });
+
+    // Expired entry: not returned as fresh, and cleaned up by count.
+    await storage.setSearchResultCache({
+      cacheKey: "stale-key",
+      userId,
+      gameId: game.id,
+      query: "cached game",
+      expectedSize: null,
+      responseJson: "{}",
+      cachedAt: new Date(now.getTime() - 120_000),
+      expiresAt: new Date(now.getTime() - 60_000),
+    });
+
+    expect(await storage.getFreshSearchResultCache("stale-key", now)).toBeUndefined();
+
+    const removed = await storage.cleanupExpiredSearchResultCache(now);
+    expect(removed).toBe(1);
+    expect(await storage.getFreshSearchResultCache("fresh-key", now)).toBeDefined();
+
+    await storage.deleteSearchResultCache("fresh-key");
+    expect(await storage.getFreshSearchResultCache("fresh-key", now)).toBeUndefined();
+  });
 });
