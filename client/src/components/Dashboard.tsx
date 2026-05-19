@@ -24,6 +24,7 @@ import { useHiddenMutation } from "@/hooks/use-hidden-mutation";
 import { useToast } from "@/hooks/use-toast";
 import { useDebounce } from "@/hooks/use-debounce";
 import { calculateLibraryStats } from "@/lib/stats";
+import { getReleaseStatus } from "@/lib/game-utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -49,11 +50,13 @@ export default function Dashboard() {
   const [statusFilter, setStatusFilter] = useState<GameStatus | "all">("all");
   const [genreFilter, setGenreFilter] = useState<string>("all");
   const [platformFilter, setPlatformFilter] = useState<string>("all");
+  const [hideUpcoming, setHideUpcoming] = useState(false);
 
   const clearAllFilters = useCallback(() => {
     setStatusFilter("all");
     setGenreFilter("all");
     setPlatformFilter("all");
+    setHideUpcoming(false);
   }, []);
 
   const { viewMode, setViewMode, listDensity, setListDensity } = useViewControls("dashboard");
@@ -119,9 +122,10 @@ export default function Dashboard() {
       if (statusFilter !== "all" && game.status !== statusFilter) return false;
       if (genreFilter !== "all" && !game.genres?.includes(genreFilter)) return false;
       if (platformFilter !== "all" && !game.platforms?.includes(platformFilter)) return false;
+      if (hideUpcoming && !getReleaseStatus(game).isReleased) return false;
       return true;
     });
-  }, [games, statusFilter, genreFilter, platformFilter]);
+  }, [games, statusFilter, genreFilter, platformFilter, hideUpcoming]);
 
   useEffect(() => {
     const visibleIds = new Set(filteredGames.map((game) => game.id));
@@ -142,8 +146,10 @@ export default function Dashboard() {
         label: `Platform: ${platformFilter}`,
         onRemove: () => setPlatformFilter("all"),
       });
+    if (hideUpcoming)
+      filters.push({ label: "Hiding upcoming", onRemove: () => setHideUpcoming(false) });
     return filters;
-  }, [statusFilter, genreFilter, platformFilter]);
+  }, [statusFilter, genreFilter, platformFilter, hideUpcoming]);
 
   const libStats = useMemo(() => calculateLibraryStats(games), [games]);
 
@@ -517,6 +523,16 @@ export default function Dashboard() {
                   </Select>
                 </div>
               </div>
+              <div className="flex items-center gap-2 pt-1">
+                <Switch
+                  id="filter-hide-upcoming"
+                  checked={hideUpcoming}
+                  onCheckedChange={setHideUpcoming}
+                />
+                <Label htmlFor="filter-hide-upcoming" className="cursor-pointer text-sm">
+                  Hide upcoming games
+                </Label>
+              </div>
             </CardContent>
           </Card>
         )}
@@ -527,7 +543,8 @@ export default function Dashboard() {
               debouncedSearchQuery.trim() ||
               statusFilter !== "all" ||
               genreFilter !== "all" ||
-              platformFilter !== "all";
+              platformFilter !== "all" ||
+              hideUpcoming;
             return hasActiveFilters ? (
               debouncedSearchQuery.trim() ? (
                 <div className="flex flex-col items-center justify-center py-16 px-4 text-center">

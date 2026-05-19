@@ -7,22 +7,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -45,7 +34,6 @@ import { Label } from "@/components/ui/label";
 import {
   Download,
   Loader2,
-  PackagePlus,
   SlidersHorizontal,
   Newspaper,
   Magnet,
@@ -134,10 +122,17 @@ interface GameDownloadDialogProps {
   mode?: DownloadDialogMode;
 }
 
-const ALL_CATEGORIES: DownloadCategory[] = ["main", "update", "dlc", "extra"];
+// Categories selectable in each mode. Updates live exclusively in the
+// "Download Updates" flow, so Download Game never lists or filters them.
+const GAME_MODE_CATEGORIES: DownloadCategory[] = ["main", "dlc", "extra"];
+const UPDATES_MODE_CATEGORIES: DownloadCategory[] = ["update"];
+
+function selectableCategories(mode: DownloadDialogMode): DownloadCategory[] {
+  return mode === "updates" ? UPDATES_MODE_CATEGORIES : GAME_MODE_CATEGORIES;
+}
 
 function defaultVisibleCategories(mode: DownloadDialogMode): Set<DownloadCategory> {
-  return mode === "updates" ? new Set<DownloadCategory>(["update"]) : new Set(ALL_CATEGORIES);
+  return new Set(selectableCategories(mode));
 }
 
 function formatDate(dateString: string): string {
@@ -172,10 +167,6 @@ export default function GameDownloadDialog({
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
   const [downloadingGuid, setDownloadingGuid] = useState<string | null>(null);
-  const [showBundleDialog, setShowBundleDialog] = useState(false);
-  const [selectedMainDownload, setSelectedMainDownload] = useState<DownloadItem | null>(null);
-  const [isDirectDownloadMode, setIsDirectDownloadMode] = useState(false);
-  const [selectedUpdateIndices, setSelectedUpdateIndices] = useState<Set<number>>(new Set());
 
   // Filter states
   const [minSeeders, setMinSeeders] = useState<number>(0);
@@ -202,10 +193,6 @@ export default function GameDownloadDialog({
 
   const setDefaults = useCallback(() => {
     setSearchQuery("");
-    setShowBundleDialog(false);
-    setSelectedMainDownload(null);
-    setIsDirectDownloadMode(false);
-    setSelectedUpdateIndices(new Set());
     setMinSeeders(0);
     setSelectedIndexer("all");
     setSortBy("score");
@@ -548,8 +535,6 @@ export default function GameDownloadDialog({
     },
     onSettled: () => {
       setDownloadingGuid(null);
-      setShowBundleDialog(false);
-      setSelectedMainDownload(null);
     },
   });
 
@@ -616,171 +601,11 @@ export default function GameDownloadDialog({
   });
 
   const handleDownload = (download: DownloadItem) => {
-    // Updates mode only ever lists updates — there is no base game to bundle,
-    // so always download the selected release directly.
-    if (isUpdatesMode) {
-      setDownloadingGuid(download.guid || download.link);
-      downloadMutation.mutate([download]);
-      return;
-    }
-    // Check if this is a main game download and we have updates available
-    if (categorizedDownloads.update.length > 0) {
-      const downloadCategory = groupDownloadsByCategory([download]);
-
-      if (downloadCategory.main.length > 0) {
-        // This is a main game download, ask if user wants to include updates
-        setSelectedMainDownload(download);
-        setIsDirectDownloadMode(false);
-        // Select all updates by default
-        setSelectedUpdateIndices(new Set(filteredCategorizedDownloads.update.map((_, i) => i)));
-        setShowBundleDialog(true);
-        return;
-      }
-    }
-
-    // Otherwise, download normally
+    // Both modes download the selected release directly. Updates are handled
+    // by the dedicated "Download Updates" flow, so Download Game never bundles
+    // updates or prompts about them.
     setDownloadingGuid(download.guid || download.link);
     downloadMutation.mutate([download]);
-  };
-
-  const handleBundleDownload = (includeUpdates: boolean) => {
-    if (!selectedMainDownload) return;
-
-    const guid = selectedMainDownload.guid || selectedMainDownload.link;
-    setDownloadingGuid(guid);
-
-    if (includeUpdates && selectedUpdateIndices.size > 0) {
-      // Download main game + selected updates
-      const selectedUpdates = Array.from(selectedUpdateIndices).map(
-        (i) => filteredCategorizedDownloads.update[i]
-      );
-      downloadMutation.mutate([selectedMainDownload, ...selectedUpdates]);
-    } else {
-      // Download only main game
-      downloadMutation.mutate([selectedMainDownload]);
-    }
-  };
-
-  const downloadFile = (download: DownloadItem) => {
-    const link = document.createElement("a");
-    link.href = download.link;
-    const isUsenet = isUsenetItem(download);
-    link.download = `${download.title}.${isUsenet ? "nzb" : "torrent"}`;
-    link.target = "_blank";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  // Unused currently, can this be removed?
-  const _handleDirectDownload = (download: DownloadItem) => {
-    // Check if this is a main game download and we have updates available
-    if (categorizedDownloads.update.length > 0) {
-      const downloadCategory = groupDownloadsByCategory([download]);
-
-      if (downloadCategory.main.length > 0) {
-        // This is a main game download, ask if user wants to include updates
-        setSelectedMainDownload(download);
-        setIsDirectDownloadMode(true);
-        // Select all updates by default
-        setSelectedUpdateIndices(new Set(filteredCategorizedDownloads.update.map((_, i) => i)));
-        setShowBundleDialog(true);
-        return;
-      }
-    }
-
-    // Otherwise, download normally
-    downloadFile(download);
-    toast({
-      title: "Download started",
-      description: "File download initiated",
-    });
-  };
-
-  // Unused currently, can this be removed?
-  const _handleDirectDownloadWithUpdates = async (mainDownload: DownloadItem) => {
-    // Check if there are updates to bundle
-    if (categorizedDownloads.update.length === 0) {
-      downloadFile(mainDownload);
-      toast({
-        title: "Download started",
-        description: "File download initiated",
-      });
-      return;
-    }
-
-    setSelectedMainDownload(mainDownload);
-    setIsDirectDownloadMode(true);
-    // Select all updates by default
-    setSelectedUpdateIndices(new Set(filteredCategorizedDownloads.update.map((_, i) => i)));
-    setShowBundleDialog(true);
-  };
-
-  const handleBundleDirectDownload = async (includeUpdates: boolean) => {
-    if (!selectedMainDownload) return;
-
-    if (includeUpdates && selectedUpdateIndices.size > 0) {
-      // Download selected updates as a ZIP bundle
-      const selectedUpdates = Array.from(selectedUpdateIndices).map(
-        (i) => filteredCategorizedDownloads.update[i]
-      );
-      const downloads = [selectedMainDownload, ...selectedUpdates];
-
-      try {
-        const response = await apiRequest("POST", "/api/downloads/bundle", { downloads });
-
-        // Download the ZIP file
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `${selectedMainDownload.title}-bundle.zip`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(url);
-
-        toast({
-          title: `Bundle downloaded`,
-          description: `ZIP file with ${downloads.length} item(s)`,
-        });
-      } catch (error) {
-        toast({
-          title: "Failed to create bundle",
-          description: error instanceof Error ? error.message : "Unknown error",
-          variant: "destructive",
-        });
-      }
-    } else {
-      downloadFile(selectedMainDownload);
-      toast({
-        title: "Download started",
-        description: "File download initiated",
-      });
-    }
-
-    setShowBundleDialog(false);
-    setSelectedMainDownload(null);
-  };
-
-  const toggleUpdateSelection = (index: number) => {
-    setSelectedUpdateIndices((prev) => {
-      const next = new Set(prev);
-      if (next.has(index)) {
-        next.delete(index);
-      } else {
-        next.add(index);
-      }
-      return next;
-    });
-  };
-
-  const selectAllUpdates = () => {
-    setSelectedUpdateIndices(new Set(filteredCategorizedDownloads.update.map((_, i) => i)));
-  };
-
-  const deselectAllUpdates = () => {
-    setSelectedUpdateIndices(new Set());
   };
 
   const toggleCategory = (category: DownloadCategory) => {
@@ -1006,32 +831,34 @@ export default function GameDownloadDialog({
                 />
               </div>
 
-              <div className="col-span-4 space-y-2">
-                <Label className="text-sm">Categories</Label>
-                <div className="flex flex-wrap gap-2">
-                  {(["main", "update", "dlc", "extra"] as const).map((cat) => (
-                    <div key={cat} className="flex items-center">
-                      <Checkbox
-                        id={`cat-${cat}`}
-                        checked={visibleCategories.has(cat)}
-                        onCheckedChange={() => toggleCategory(cat)}
-                      />
-                      <label
-                        htmlFor={`cat-${cat}`}
-                        className="ml-2 text-sm cursor-pointer capitalize"
-                      >
-                        {cat === "main"
-                          ? "Main Game"
-                          : cat === "update"
-                            ? "Updates"
-                            : cat === "dlc"
-                              ? "DLC"
-                              : "Extras"}
-                      </label>
-                    </div>
-                  ))}
+              {!isUpdatesMode && (
+                <div className="col-span-4 space-y-2">
+                  <Label className="text-sm">Categories</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {selectableCategories(mode).map((cat) => (
+                      <div key={cat} className="flex items-center">
+                        <Checkbox
+                          id={`cat-${cat}`}
+                          checked={visibleCategories.has(cat)}
+                          onCheckedChange={() => toggleCategory(cat)}
+                        />
+                        <label
+                          htmlFor={`cat-${cat}`}
+                          className="ml-2 text-sm cursor-pointer capitalize"
+                        >
+                          {cat === "main"
+                            ? "Main Game"
+                            : cat === "update"
+                              ? "Updates"
+                              : cat === "dlc"
+                                ? "DLC"
+                                : "Extras"}
+                        </label>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
         </div>
@@ -1225,7 +1052,7 @@ export default function GameDownloadDialog({
                     )}
                     {/* Render each category separately */}
                     {!filtersHideAll &&
-                      (["main", "update", "dlc", "extra"] as const).map((category) => {
+                      selectableCategories(mode).map((category) => {
                         const downloadsInCategory = filteredCategorizedDownloads[category] || [];
                         if (downloadsInCategory.length === 0) return null;
 
@@ -1754,113 +1581,6 @@ export default function GameDownloadDialog({
           </div>
         </div>
       </DialogContent>
-
-      {/* Bundle Confirmation Dialog */}
-      <AlertDialog open={showBundleDialog} onOpenChange={setShowBundleDialog}>
-        <AlertDialogContent className="max-w-2xl">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Download with Updates?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {filteredCategorizedDownloads.update.length} update(s) are available for this game.
-              Select which updates you want to download with the main game.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-
-          {/* List of updates with checkboxes */}
-          {filteredCategorizedDownloads.update.length > 0 && (
-            <div className="my-4">
-              <div className="flex items-center justify-between mb-2">
-                <div className="text-sm font-semibold">Available Updates:</div>
-                <div className="flex gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={selectAllUpdates}
-                    className="h-7 text-xs"
-                  >
-                    Select All
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={deselectAllUpdates}
-                    className="h-7 text-xs"
-                  >
-                    Deselect All
-                  </Button>
-                </div>
-              </div>
-              <div className="border rounded-md">
-                <ScrollArea className="h-[300px]">
-                  <div className="p-3 space-y-3">
-                    {filteredCategorizedDownloads.update.map((update, index) => (
-                      <div
-                        key={update.guid || update.link}
-                        className="flex items-start gap-3 p-2 rounded hover:bg-muted/50 transition-colors"
-                      >
-                        <Checkbox
-                          id={`update-${index}`}
-                          checked={selectedUpdateIndices.has(index)}
-                          onCheckedChange={() => toggleUpdateSelection(index)}
-                          className="mt-1"
-                        />
-                        <label
-                          htmlFor={`update-${index}`}
-                          className="flex-1 cursor-pointer text-sm"
-                        >
-                          <div className="font-medium">{update.title}</div>
-                          <div className="text-xs text-muted-foreground flex items-center gap-2 mt-1">
-                            {update.size && <span>{formatBytes(update.size)}</span>}
-                            {update.seeders !== undefined && (
-                              <>
-                                <span>•</span>
-                                <span className="text-green-600">{update.seeders} seeders</span>
-                              </>
-                            )}
-                          </div>
-                        </label>
-                      </div>
-                    ))}
-                  </div>
-                </ScrollArea>
-              </div>
-              <div className="text-xs text-muted-foreground mt-2">
-                {selectedUpdateIndices.size} of {filteredCategorizedDownloads.update.length} updates
-                selected
-              </div>
-            </div>
-          )}
-
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className={buttonVariants({ variant: "outline" })}
-              onClick={() => {
-                if (isDirectDownloadMode) {
-                  handleBundleDirectDownload(false);
-                } else {
-                  handleBundleDownload(false);
-                }
-              }}
-            >
-              Only the main game
-            </AlertDialogAction>
-            <AlertDialogAction
-              onClick={() => {
-                if (isDirectDownloadMode) {
-                  handleBundleDirectDownload(true);
-                } else {
-                  handleBundleDownload(true);
-                }
-              }}
-              disabled={selectedUpdateIndices.size === 0}
-            >
-              <PackagePlus className="w-4 h-4 mr-2" />
-              Download with {selectedUpdateIndices.size} update(s)
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </Dialog>
   );
 }

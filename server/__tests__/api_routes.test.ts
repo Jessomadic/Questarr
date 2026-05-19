@@ -2089,6 +2089,64 @@ describe("API Routes - Extended Coverage", () => {
       expect(storage.setSearchResultCache).toHaveBeenCalledTimes(2);
     });
 
+    it("should skip games whose cached results are still fresh", async () => {
+      vi.mocked(storage.getGame)
+        .mockResolvedValueOnce({ id: "game-1", userId: "user-1", title: "Game One" } as any)
+        .mockResolvedValueOnce({ id: "game-2", userId: "user-1", title: "Game Two" } as any);
+      // game-1 has a fresh cache entry (pre-skip), game-2 does not.
+      vi.mocked(storage.getFreshSearchResultCache)
+        .mockResolvedValueOnce({ cacheKey: "k1", responseJson: "{}" } as any)
+        .mockResolvedValue(undefined as any);
+      vi.mocked(searchAllIndexers).mockResolvedValue({
+        items: [],
+        total: 0,
+        errors: [],
+        diagnostics: { attempts: [] },
+      });
+
+      const response = await request(app)
+        .post("/api/search/preload")
+        .send({ gameIds: ["game-1", "game-2"] });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        requested: 2,
+        cached: 1,
+        searched: 1,
+        skipped: 0,
+        failed: 0,
+      });
+      // Only the uncached game hit the indexers and was re-cached.
+      expect(searchAllIndexers).toHaveBeenCalledTimes(1);
+      expect(storage.setSearchResultCache).toHaveBeenCalledTimes(1);
+    });
+
+    it("should re-search fresh-cached games when force is set", async () => {
+      vi.mocked(storage.getGame).mockResolvedValueOnce({
+        id: "game-1",
+        userId: "user-1",
+        title: "Game One",
+      } as any);
+      vi.mocked(storage.getFreshSearchResultCache).mockResolvedValue({
+        cacheKey: "k1",
+        responseJson: "{}",
+      } as any);
+      vi.mocked(searchAllIndexers).mockResolvedValue({
+        items: [],
+        total: 0,
+        errors: [],
+        diagnostics: { attempts: [] },
+      });
+
+      const response = await request(app)
+        .post("/api/search/preload")
+        .send({ gameIds: ["game-1"], force: true });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ requested: 1, searched: 1, cached: 0 });
+      expect(searchAllIndexers).toHaveBeenCalledTimes(1);
+    });
+
     it("should skip games outside the authenticated user's library", async () => {
       vi.mocked(storage.getGame)
         .mockResolvedValueOnce({ id: "game-1", userId: "other-user", title: "Other" } as any)
