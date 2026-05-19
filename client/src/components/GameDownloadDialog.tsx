@@ -65,6 +65,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import {
   type Game,
+  type GameDownload,
   type Indexer,
   type UserSettings,
   type Downloader,
@@ -119,10 +120,24 @@ interface SearchResult {
   };
 }
 
+/**
+ * "game"    — search for the base game (all release categories, bundle-with-updates flow).
+ * "updates" — search only for updates/patches, ordered to match the release group
+ *             of what was already downloaded for this game (e.g. RUNE, ElAmigos).
+ */
+type DownloadDialogMode = "game" | "updates";
+
 interface GameDownloadDialogProps {
   game: Game | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  mode?: DownloadDialogMode;
+}
+
+const ALL_CATEGORIES: DownloadCategory[] = ["main", "update", "dlc", "extra"];
+
+function defaultVisibleCategories(mode: DownloadDialogMode): Set<DownloadCategory> {
+  return mode === "updates" ? new Set<DownloadCategory>(["update"]) : new Set(ALL_CATEGORIES);
 }
 
 function formatDate(dateString: string): string {
@@ -145,7 +160,13 @@ import { apiRequest } from "@/lib/queryClient";
 import { useDebounce } from "@/hooks/use-debounce";
 import { formatBytes, formatAge, isUsenetItem } from "@/lib/downloads-utils";
 
-export default function GameDownloadDialog({ game, open, onOpenChange }: GameDownloadDialogProps) {
+export default function GameDownloadDialog({
+  game,
+  open,
+  onOpenChange,
+  mode = "game",
+}: GameDownloadDialogProps) {
+  const isUpdatesMode = mode === "updates";
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState("");
@@ -168,8 +189,8 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
   const [showFilters, setShowFilters] = useState(false);
   const [expectedSizeGb, setExpectedSizeGb] = useState("");
   const [refreshNonce, setRefreshNonce] = useState(0);
-  const [visibleCategories, setVisibleCategories] = useState<Set<DownloadCategory>>(
-    new Set(["main", "update", "dlc", "extra"] as DownloadCategory[])
+  const [visibleCategories, setVisibleCategories] = useState<Set<DownloadCategory>>(() =>
+    defaultVisibleCategories(mode)
   );
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
   // Tracks whether platform preselection has been applied this dialog session to prevent
@@ -191,11 +212,11 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
     setSortOrder("desc");
     setShowFilters(false);
     setExpectedSizeGb("");
-    setVisibleCategories(new Set(["main", "update", "dlc", "extra"] as DownloadCategory[]));
+    setVisibleCategories(defaultVisibleCategories(mode));
     setSelectedPlatforms([]);
     platformPreselectedRef.current = false;
     hasInvalidatedRef.current = false;
-  }, []);
+  }, [mode]);
 
   const { data: userSettings } = useQuery<UserSettings>({
     queryKey: ["/api/settings"],
@@ -209,7 +230,9 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
         setMinSeeders(rules.minSeeders);
         setSortBy(rules.sortBy);
         setSortOrder("desc"); // Default to desc when applying rules
-        if (rules.visibleCategories) {
+        // In updates mode the category is fixed to "update"; don't let saved
+        // download rules widen it back to the full set.
+        if (rules.visibleCategories && !isUpdatesMode) {
           setVisibleCategories(new Set(rules.visibleCategories as DownloadCategory[]));
         }
       } catch (error) {
@@ -220,7 +243,7 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
       setSelectedPlatforms([userSettings.preferredPlatform]);
       platformPreselectedRef.current = true;
     }
-  }, [userSettings?.downloadRules, userSettings?.preferredPlatform]);
+  }, [userSettings?.downloadRules, userSettings?.preferredPlatform, isUpdatesMode]);
 
   // Initialize search query only when the dialog opens or game changes — not on settings refetch.
   // Keeping this separate from applyDownloadRules prevents a settings re-fetch (e.g. on window
@@ -283,6 +306,39 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
     queryKey: ["/api/downloaders/enabled"],
     enabled: open,
   });
+
+  // In updates mode, look at what was already grabbed for this game so we can
+  // surface matching-group updates first (RUNE update for a RUNE install, etc.).
+  const { data: gameDownloads = [] } = useQuery<GameDownload[]>({
+    queryKey: [`/api/games/${game?.id}/downloads`],
+    enabled: open && isUpdatesMode && Boolean(game?.id),
+  });
+
+  // Release group(s) of the already-downloaded release(s), normalized for matching.
+  const installedGroups = useMemo(() => {
+    const byKey = new Map<string, string>();
+    for (const d of gameDownloads) {
+      const group = parseReleaseMetadata(d.downloadTitle).group;
+      if (!group) continue;
+      const key = group.toLowerCase();
+      if (!byKey.has(key)) byKey.set(key, group);
+    }
+    return byKey;
+  }, [gameDownloads]);
+
+  const installedGroupLabels = useMemo(
+    () => Array.from(installedGroups.values()),
+    [installedGroups]
+  );
+
+  const itemMatchesInstalledGroup = useCallback(
+    (title: string) => {
+      if (installedGroups.size === 0) return false;
+      const group = parseReleaseMetadata(title).group;
+      return Boolean(group && installedGroups.has(group.toLowerCase()));
+    },
+    [installedGroups]
+  );
 
   // Categorize downloads
   const categorizedDownloads = useMemo(() => {
@@ -350,6 +406,14 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
           return selectedPlatforms.some((sp) => matchesPlatformFilter(platform, sp));
         })
         .sort((a, b) => {
+          // In updates mode, releases from the same group as the installed copy
+          // always float to the top, regardless of the chosen sort field.
+          if (isUpdatesMode && installedGroups.size > 0) {
+            const groupRank =
+              Number(itemMatchesInstalledGroup(b.title)) -
+              Number(itemMatchesInstalledGroup(a.title));
+            if (groupRank !== 0) return groupRank;
+          }
           let comparison = 0;
           if (sortBy === "score") {
             comparison =
@@ -388,6 +452,9 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
     sortOrder,
     visibleCategories,
     selectedPlatforms,
+    isUpdatesMode,
+    installedGroups,
+    itemMatchesInstalledGroup,
   ]);
 
   const totalFilteredDownloads = useMemo(
@@ -400,8 +467,8 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
     setSelectedIndexer("all");
     setSelectedPlatforms([]);
     setExpectedSizeGb("");
-    setVisibleCategories(new Set(["main", "update", "dlc", "extra"] as DownloadCategory[]));
-  }, []);
+    setVisibleCategories(defaultVisibleCategories(mode));
+  }, [mode]);
 
   const formatDiagnosticCategories = useCallback((categories: string[] | null) => {
     if (categories === null) return "all categories";
@@ -542,6 +609,13 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
   });
 
   const handleDownload = (download: DownloadItem) => {
+    // Updates mode only ever lists updates — there is no base game to bundle,
+    // so always download the selected release directly.
+    if (isUpdatesMode) {
+      setDownloadingGuid(download.guid || download.link);
+      downloadMutation.mutate([download]);
+      return;
+    }
     // Check if this is a main game download and we have updates available
     if (categorizedDownloads.update.length > 0) {
       const downloadCategory = groupDownloadsByCategory([download]);
@@ -759,12 +833,33 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-6xl max-h-[90vh] flex flex-col ">
         <DialogHeader className="flex-shrink-0">
-          <DialogTitle>Download {game.title}</DialogTitle>
+          <DialogTitle>
+            {isUpdatesMode ? `Download Updates — ${game.title}` : `Download ${game.title}`}
+          </DialogTitle>
           <DialogDescription>
-            Search results for torrents and NZBs matching this game.{" "}
-            <span className="text-muted-foreground/80">
-              Tip: Enable auto-download in Settings to automatically download new releases.
-            </span>
+            {isUpdatesMode ? (
+              <>
+                Updates and patches for this game.{" "}
+                {installedGroupLabels.length > 0 ? (
+                  <span className="text-muted-foreground/80">
+                    Releases from your installed group (
+                    <strong>{installedGroupLabels.join(", ")}</strong>) are shown first.
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground/80">
+                    No downloaded release detected for this game yet, so updates are not grouped by
+                    release.
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                Search results for torrents and NZBs matching this game.{" "}
+                <span className="text-muted-foreground/80">
+                  Tip: Enable auto-download in Settings to automatically download new releases.
+                </span>
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
 
@@ -1310,6 +1405,15 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
                                               {metadata.group}
                                             </span>
                                           )}
+                                          {isUpdatesMode &&
+                                            itemMatchesInstalledGroup(download.title) && (
+                                              <Badge
+                                                variant="secondary"
+                                                className="h-4 border-none bg-emerald-500/15 px-1.5 text-[10px] uppercase tracking-tighter text-emerald-600 dark:text-emerald-400"
+                                              >
+                                                Matches your release
+                                              </Badge>
+                                            )}
                                           {metadata.group && <span>•</span>}
                                           <span>{download.indexerName}</span>
                                           {isUsenet && download.poster && (
