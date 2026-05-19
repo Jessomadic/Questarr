@@ -20,6 +20,7 @@ import {
   Gamepad2,
   Tag,
   Download,
+  RefreshCw,
   Eye,
   EyeOff,
   X,
@@ -325,6 +326,7 @@ function StarRatingInput({
 export default function GameDetailsModal({ game, open, onOpenChange }: GameDetailsModalProps) {
   const [selectedScreenshot, setSelectedScreenshot] = useState<string | null>(null);
   const [downloadOpen, setDownloadOpen] = useState(false);
+  const [downloadMode, setDownloadMode] = useState<"game" | "updates">("game");
   const [isSummaryExpanded, setIsSummaryExpanded] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -591,11 +593,27 @@ export default function GameDetailsModal({ game, open, onOpenChange }: GameDetai
                 variant="outline"
                 size="sm"
                 className="gap-2"
-                onClick={() => setDownloadOpen(true)}
+                onClick={() => {
+                  setDownloadMode("game");
+                  setDownloadOpen(true);
+                }}
                 data-testid="button-download-game"
               >
                 <Download className="w-4 h-4" />
-                Download
+                Download Game
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-2"
+                onClick={() => {
+                  setDownloadMode("updates");
+                  setDownloadOpen(true);
+                }}
+                data-testid="button-download-updates"
+              >
+                <RefreshCw className="w-4 h-4" />
+                Download Updates
               </Button>
               <Button
                 variant="secondary"
@@ -1205,7 +1223,12 @@ export default function GameDetailsModal({ game, open, onOpenChange }: GameDetai
       )}
 
       {downloadOpen && (
-        <GameDownloadDialog game={game} open={downloadOpen} onOpenChange={setDownloadOpen} />
+        <GameDownloadDialog
+          game={game}
+          open={downloadOpen}
+          onOpenChange={setDownloadOpen}
+          mode={downloadMode}
+        />
       )}
     </>
   );

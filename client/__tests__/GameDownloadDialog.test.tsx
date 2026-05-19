@@ -824,3 +824,133 @@ describe("GameDownloadDialog", () => {
     );
   });
 });
+
+describe("GameDownloadDialog (updates mode)", () => {
+  const renderUpdates = (fetchMock: typeof global.fetch) => {
+    global.fetch = fetchMock;
+    queryClient = createTestQueryClient();
+    return render(
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <GameDownloadDialog
+            game={mockGame}
+            open={true}
+            onOpenChange={mockOnOpenChange}
+            mode="updates"
+          />
+          <Toaster />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+  };
+
+  const updatesFetchMock = (gameDownloads: object[]) =>
+    vi.fn(async (url: RequestInfo | URL) => {
+      const urlString = url.toString();
+      if (urlString.includes(`/api/games/${mockGame.id}/downloads`)) {
+        return { ok: true, json: async () => gameDownloads };
+      }
+      if (urlString.includes("/api/search")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeSearchResult([
+              makeTorrentItem({
+                guid: "upd-codex",
+                title: "Test Game Update v1.2-CODEX",
+                seeders: 99,
+              }),
+              makeTorrentItem({
+                guid: "upd-rune",
+                title: "Test Game Update v1.2-RUNE",
+                seeders: 1,
+              }),
+            ]),
+        };
+      }
+      if (urlString.includes("/api/indexers/enabled")) {
+        return { ok: true, json: async () => mockEnabledIndexers };
+      }
+      if (urlString.includes("/api/downloaders/enabled")) {
+        return { ok: true, json: async () => mockDownloaders };
+      }
+      if (urlString.includes("/api/settings")) {
+        return { ok: true, json: async () => ({}) };
+      }
+      if (urlString.includes("/api/downloads")) {
+        return {
+          ok: true,
+          json: async () => ({ success: true, downloaderName: "TestDownloader" }),
+        };
+      }
+      return { ok: false, json: async () => ({}) };
+    }) as never;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("titles the dialog for updates and names the installed release group", async () => {
+    renderUpdates(
+      updatesFetchMock([{ id: "gd-1", downloadTitle: "Test Game v1.0-RUNE", status: "completed" }])
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Download Updates — Test Game/)).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      const sentence = screen.getByText(/Releases from your installed group/);
+      expect(sentence.textContent).toContain("RUNE");
+    });
+  });
+
+  it("orders updates from the installed group first and flags them", async () => {
+    renderUpdates(
+      updatesFetchMock([{ id: "gd-1", downloadTitle: "Test Game v1.0-RUNE", status: "completed" }])
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Test Game Update v1.2-RUNE")).toBeInTheDocument();
+    });
+
+    const titles = screen
+      .getAllByRole("heading", { level: 4 })
+      .map((el) => el.textContent ?? "")
+      .filter((t) => t.includes("Test Game Update"));
+    expect(titles[0]).toBe("Test Game Update v1.2-RUNE");
+
+    expect(screen.getByText("Matches your release")).toBeInTheDocument();
+  });
+
+  it("explains when no downloaded release is detected", async () => {
+    renderUpdates(updatesFetchMock([]));
+
+    await waitFor(() => {
+      expect(screen.getByText(/No downloaded release detected/)).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Matches your release")).not.toBeInTheDocument();
+  });
+
+  it("downloads an update directly without the bundle prompt", async () => {
+    renderUpdates(
+      updatesFetchMock([{ id: "gd-1", downloadTitle: "Test Game v1.0-RUNE", status: "completed" }])
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Test Game Update v1.2-RUNE")).toBeInTheDocument();
+    });
+
+    // Matching-group release sorts first, so the first download action is the RUNE update.
+    const downloadButton = screen.getAllByTestId("icon-download")[0].closest("button");
+    if (!downloadButton) throw new Error("Download button not found");
+    fireEvent.click(downloadButton);
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: expect.stringContaining("download(s) sent") })
+      );
+    });
+    // Updates mode never offers the "bundle with updates" prompt.
+    expect(screen.queryByText("Download with Updates?")).not.toBeInTheDocument();
+  });
+});

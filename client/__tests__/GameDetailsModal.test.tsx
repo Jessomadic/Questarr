@@ -36,6 +36,7 @@ vi.mock("lucide-react", () => ({
   Gamepad2: (props: Record<string, unknown>) => <div data-testid="icon-gamepad2" {...props} />,
   Tag: (props: Record<string, unknown>) => <div data-testid="icon-tag" {...props} />,
   Download: (props: Record<string, unknown>) => <div data-testid="icon-download" {...props} />,
+  RefreshCw: (props: Record<string, unknown>) => <div data-testid="icon-refresh-cw" {...props} />,
   Eye: (props: Record<string, unknown>) => <div data-testid="icon-eye" {...props} />,
   EyeOff: (props: Record<string, unknown>) => <div data-testid="icon-eye-off" {...props} />,
   X: (props: Record<string, unknown>) => <div data-testid="icon-x" {...props} />,
