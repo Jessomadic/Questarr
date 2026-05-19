@@ -8,6 +8,7 @@ import StatusBadge, { type GameStatus } from "./StatusBadge";
 import { type Game, type DownloadSummary } from "@shared/schema";
 import DownloadIndicator from "./DownloadIndicator";
 import SearchResultsBadge from "./SearchResultsBadge";
+import GameDownloadDialog from "./GameDownloadDialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { mapGameToInsertGame, isDiscoveryId, cn } from "@/lib/utils";
 import { apiRequest, ApiError } from "@/lib/queryClient";
@@ -18,7 +19,6 @@ import { getReleaseStatus } from "@/lib/game-utils";
 // ⚡ Bolt: Lazy load heavy modal components to reduce initial bundle size.
 // These are only needed when the user interacts with the card.
 const GameDetailsModal = lazy(() => import("./GameDetailsModal"));
-const GameDownloadDialog = lazy(() => import("./GameDownloadDialog"));
 
 interface CompactGameCardProps {
   game: Game;
