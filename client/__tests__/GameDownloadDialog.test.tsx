@@ -469,6 +469,48 @@ describe("GameDownloadDialog", () => {
     expect(screen.queryByText("Download with Updates?")).not.toBeInTheDocument();
   });
 
+  it("hides too-small 'main' releases (mislabeled updates) in Download Game mode", async () => {
+    const fullGame = makeTorrentItem({
+      guid: "full-1",
+      title: "Test Game",
+      link: "http://test.com/full",
+      size: 50 * 1024 ** 3, // 50 GB — the real game / baseline
+      seeders: 40,
+    });
+    const repack = makeTorrentItem({
+      guid: "repack-1",
+      title: "Test Game Repack",
+      link: "http://test.com/repack",
+      size: 30 * 1024 ** 3, // 30 GB — >= 50% of 50 GB, kept
+      seeders: 30,
+    });
+    const sneakyUpdate = makeTorrentItem({
+      guid: "sneaky-1",
+      title: "Test Game", // no "update"/"patch" keyword — slips past title rules
+      link: "http://test.com/sneaky",
+      size: 250 * 1024 ** 2, // 250 MB — far below 50% baseline, hidden
+      seeders: 99,
+    });
+
+    global.fetch = createFetchMock({
+      search: makeSearchResult([fullGame, repack, sneakyUpdate]),
+    });
+
+    renderComponent();
+
+    await waitFor(
+      () => {
+        expect(screen.getByText("Test Game Repack")).toBeInTheDocument();
+      },
+      { timeout: 3000 }
+    );
+
+    // Full game (50 GB) and repack (30 GB) remain; the 250 MB same-titled
+    // release is filtered out — two rows, so two download actions.
+    expect(screen.getByText("Test Game Repack")).toBeInTheDocument();
+    expect(screen.getAllByTestId("icon-download")).toHaveLength(2);
+  });
+
   const skidrowItem = makeTorrentItem({
     guid: "skidrow-1",
     title: "Test Game SKIDROW",

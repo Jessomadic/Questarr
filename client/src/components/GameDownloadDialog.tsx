@@ -135,6 +135,14 @@ function defaultVisibleCategories(mode: DownloadDialogMode): Set<DownloadCategor
   return new Set(selectableCategories(mode));
 }
 
+// Some updates/patches are titled like a full release (no "update"/"patch"
+// keyword) but are far smaller than the actual game. In Download Game mode,
+// treat a "main" release as a mislabeled update when its size is below half
+// the largest result for that game. Only applies when there's a clear
+// full-game baseline (at least this big), so genuinely small games aren't hidden.
+const SMALL_MAIN_RELEASE_RATIO = 0.5;
+const MAIN_BASELINE_MIN_BYTES = 2 * 1024 ** 3; // 2 GB
+
 function formatDate(dateString: string): string {
   try {
     return new Date(dateString).toLocaleDateString();
@@ -340,6 +348,18 @@ export default function GameDownloadDialog({
     return groupDownloadsByCategory(searchResults.items);
   }, [searchResults?.items]);
 
+  // Minimum size for a "main" release to be considered the real game (Download
+  // Game mode only). 0 disables the heuristic (updates mode, single result, or
+  // no large full-game baseline — e.g. a genuinely small indie game).
+  const mainSizeFloorBytes = useMemo(() => {
+    if (isUpdatesMode) return 0;
+    const sizes = categorizedDownloads.main.map((i) => i.size ?? 0).filter((s) => s > 0);
+    if (sizes.length < 2) return 0;
+    const max = Math.max(...sizes);
+    if (max < MAIN_BASELINE_MIN_BYTES) return 0;
+    return max * SMALL_MAIN_RELEASE_RATIO;
+  }, [categorizedDownloads.main, isUpdatesMode]);
+
   const availableIndexers = useMemo(() => {
     if (!searchResults?.items) return [];
     const indexers = new Set(searchResults.items.map((item) => item.indexerName).filter(Boolean));
@@ -395,6 +415,13 @@ export default function GameDownloadDialog({
         .filter((t) => meetsSeederThreshold(t))
         .filter((t) => selectedIndexer === "all" || t.indexerName === selectedIndexer)
         .filter((t) => {
+          // Drop "main" releases too small to be the real game (mislabeled
+          // updates). Items with no known size can't be judged — keep them.
+          if (category !== "main" || mainSizeFloorBytes <= 0) return true;
+          if (!t.size || t.size <= 0) return true;
+          return t.size >= mainSizeFloorBytes;
+        })
+        .filter((t) => {
           if (selectedPlatforms.length === 0) return true;
           const platform = itemsMetadata.get(t.title)?.platform;
           return selectedPlatforms.some((sp) => matchesPlatformFilter(platform, sp));
@@ -449,6 +476,7 @@ export default function GameDownloadDialog({
     isUpdatesMode,
     installedGroups,
     itemMatchesInstalledGroup,
+    mainSizeFloorBytes,
   ]);
 
   const totalFilteredDownloads = useMemo(
