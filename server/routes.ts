@@ -775,7 +775,7 @@ async function handleAggregatedIndexerSearch(req: Request, res: Response) {
 
     res.json(payload);
   } catch (error) {
-    console.error("Error searching indexers:", error);
+    routesLogger.error({ error }, "Error searching indexers");
     res.status(500).json({ error: "Failed to search indexers" });
   }
 }
