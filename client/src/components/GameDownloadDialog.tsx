@@ -58,6 +58,7 @@ import {
   Ban,
   Info,
   Radiation,
+  RefreshCw,
 } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
@@ -111,6 +112,11 @@ interface SearchResult {
   blacklistedCount?: number;
   errors?: string[];
   diagnostics?: SearchDiagnostics;
+  cache?: {
+    hit: boolean;
+    cachedAt?: string;
+    expiresAt?: string;
+  };
 }
 
 interface GameDownloadDialogProps {
@@ -161,6 +167,7 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [showFilters, setShowFilters] = useState(false);
   const [expectedSizeGb, setExpectedSizeGb] = useState("");
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const [visibleCategories, setVisibleCategories] = useState<Set<DownloadCategory>>(
     new Set(["main", "update", "dlc", "extra"] as DownloadCategory[])
   );
@@ -221,8 +228,10 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
   useEffect(() => {
     if (open && game) {
       setSearchQuery(game.title);
+      setRefreshNonce(0);
     } else if (!open) {
       setDefaults();
+      setRefreshNonce(0);
     }
   }, [open, game, setDefaults]);
 
@@ -244,8 +253,9 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
     const params = new URLSearchParams({ query: debouncedSearchQuery });
     if (game?.id) params.set("gameId", game.id);
     if (expectedSizeBytes) params.set("expectedSize", String(expectedSizeBytes));
+    if (refreshNonce > 0) params.set("refresh", String(refreshNonce));
     return `/api/search?${params.toString()}`;
-  }, [debouncedSearchQuery, expectedSizeBytes, game?.id]);
+  }, [debouncedSearchQuery, expectedSizeBytes, game?.id, refreshNonce]);
 
   const { data: searchResults, isLoading: isSearching } = useQuery<SearchResult>({
     queryKey: [searchQueryKey],
@@ -777,9 +787,28 @@ export default function GameDownloadDialog({ game, open, onOpenChange }: GameDow
               <SlidersHorizontal className="h-4 w-4" />
               {showFilters ? "Hide Filters" : "Show Filters"}
             </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setRefreshNonce((value) => value + 1)}
+              disabled={isSearching || debouncedSearchQuery.trim().length === 0}
+              className="flex items-center gap-2"
+            >
+              {isSearching ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4" />
+              )}
+              Re-search
+            </Button>
             {minSeeders > 0 && (
               <Badge variant="secondary" className="text-xs">
                 Min Seeders: {minSeeders}
+              </Badge>
+            )}
+            {searchResults?.cache?.hit && searchResults.cache.cachedAt && (
+              <Badge variant="secondary" className="text-xs">
+                Cached {new Date(searchResults.cache.cachedAt).toLocaleTimeString()}
               </Badge>
             )}
             {expectedSizeBytes && (

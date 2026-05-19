@@ -18,6 +18,9 @@ interface GameGridProps {
   viewMode?: "grid" | "list";
   density?: "comfortable" | "compact" | "ultra-compact";
   downloadSummaries?: Record<string, DownloadSummary>;
+  selectable?: boolean;
+  selectedGameIds?: Set<string>;
+  onToggleSelected?: (gameId: string, selected: boolean) => void;
 }
 
 export default function GameGrid({
@@ -33,6 +36,9 @@ export default function GameGrid({
   viewMode = "grid",
   density = "comfortable",
   downloadSummaries,
+  selectable = false,
+  selectedGameIds,
+  onToggleSelected,
 }: GameGridProps) {
   // Map column count to tailwind classes
   const gridColsClass = useMemo(() => {
@@ -116,6 +122,9 @@ export default function GameGrid({
             isDiscovery={isDiscovery}
             density={density}
             downloadSummary={downloadSummaries?.[game.id]}
+            selectable={selectable}
+            selected={selectedGameIds?.has(game.id) ?? false}
+            onToggleSelected={onToggleSelected}
           />
         ) : (
           <GameCard
@@ -127,6 +136,9 @@ export default function GameGrid({
             onToggleHidden={onToggleHidden}
             isDiscovery={isDiscovery}
             downloadSummary={downloadSummaries?.[game.id]}
+            selectable={selectable}
+            selected={selectedGameIds?.has(game.id) ?? false}
+            onToggleSelected={onToggleSelected}
           />
         )
       )}

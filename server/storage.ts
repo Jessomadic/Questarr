@@ -29,6 +29,7 @@ import {
   type InsertRssFeedItem,
   type ReleaseBlacklist,
   type InsertReleaseBlacklist,
+  type SearchResultCache,
   users,
   games,
   indexers,
@@ -43,6 +44,7 @@ import {
   rssFeeds,
   rssFeedItems,
   releaseBlacklist,
+  searchResultCache,
 } from "../shared/schema.js";
 import { randomUUID } from "crypto";
 import { db } from "./db.js";
@@ -266,6 +268,21 @@ export interface IStorage {
   getAllReleaseBlacklists(userId: string): Promise<(ReleaseBlacklist & { gameTitle: string })[]>;
   removeReleaseBlacklist(id: string, gameId: string): Promise<boolean>;
   getReleaseBlacklistSet(gameId: string): Promise<Set<string>>;
+
+  // Search cache methods
+  getFreshSearchResultCache(cacheKey: string, now?: Date): Promise<SearchResultCache | undefined>;
+  setSearchResultCache(entry: {
+    cacheKey: string;
+    userId: string;
+    gameId: string;
+    query: string;
+    expectedSize?: number | null;
+    responseJson: string;
+    cachedAt: Date;
+    expiresAt: Date;
+  }): Promise<void>;
+  deleteSearchResultCache(cacheKey: string): Promise<void>;
+  cleanupExpiredSearchResultCache(now?: Date): Promise<number>;
 }
 
 export class MemStorage implements IStorage {
@@ -283,6 +300,7 @@ export class MemStorage implements IStorage {
   private rssFeeds: Map<string, RssFeed>;
   private rssFeedItems: Map<string, RssFeedItem>;
   private releaseBlacklists: Map<string, ReleaseBlacklist>;
+  private searchResultCaches: Map<string, SearchResultCache>;
 
   constructor() {
     this.users = new Map();
@@ -299,6 +317,7 @@ export class MemStorage implements IStorage {
     this.rssFeeds = new Map();
     this.rssFeedItems = new Map();
     this.releaseBlacklists = new Map();
+    this.searchResultCaches = new Map();
   }
 
   // System Config methods
@@ -1198,6 +1217,56 @@ export class MemStorage implements IStorage {
       .filter((r) => r.gameId === gameId)
       .map((r) => r.releaseTitle);
     return new Set(titles);
+  }
+
+  async getFreshSearchResultCache(
+    cacheKey: string,
+    now = new Date()
+  ): Promise<SearchResultCache | undefined> {
+    const entry = this.searchResultCaches.get(cacheKey);
+    if (!entry) return undefined;
+    if (entry.expiresAt.getTime() <= now.getTime()) {
+      this.searchResultCaches.delete(cacheKey);
+      return undefined;
+    }
+    return entry;
+  }
+
+  async setSearchResultCache(entry: {
+    cacheKey: string;
+    userId: string;
+    gameId: string;
+    query: string;
+    expectedSize?: number | null;
+    responseJson: string;
+    cachedAt: Date;
+    expiresAt: Date;
+  }): Promise<void> {
+    this.searchResultCaches.set(entry.cacheKey, {
+      cacheKey: entry.cacheKey,
+      userId: entry.userId,
+      gameId: entry.gameId,
+      query: entry.query,
+      expectedSize: entry.expectedSize ?? null,
+      responseJson: entry.responseJson,
+      cachedAt: entry.cachedAt,
+      expiresAt: entry.expiresAt,
+    });
+  }
+
+  async deleteSearchResultCache(cacheKey: string): Promise<void> {
+    this.searchResultCaches.delete(cacheKey);
+  }
+
+  async cleanupExpiredSearchResultCache(now = new Date()): Promise<number> {
+    let removed = 0;
+    for (const [cacheKey, entry] of Array.from(this.searchResultCaches.entries())) {
+      if (entry.expiresAt.getTime() <= now.getTime()) {
+        this.searchResultCaches.delete(cacheKey);
+        removed++;
+      }
+    }
+    return removed;
   }
 }
 
@@ -2155,6 +2224,67 @@ export class DatabaseStorage implements IStorage {
       .from(releaseBlacklist)
       .where(eq(releaseBlacklist.gameId, gameId));
     return new Set(rows.map((r) => r.releaseTitle));
+  }
+
+  async getFreshSearchResultCache(
+    cacheKey: string,
+    now = new Date()
+  ): Promise<SearchResultCache | undefined> {
+    const [entry] = await db
+      .select()
+      .from(searchResultCache)
+      .where(
+        and(eq(searchResultCache.cacheKey, cacheKey), sql`${searchResultCache.expiresAt} > ${now}`)
+      );
+    return entry || undefined;
+  }
+
+  async setSearchResultCache(entry: {
+    cacheKey: string;
+    userId: string;
+    gameId: string;
+    query: string;
+    expectedSize?: number | null;
+    responseJson: string;
+    cachedAt: Date;
+    expiresAt: Date;
+  }): Promise<void> {
+    await db
+      .insert(searchResultCache)
+      .values({
+        cacheKey: entry.cacheKey,
+        userId: entry.userId,
+        gameId: entry.gameId,
+        query: entry.query,
+        expectedSize: entry.expectedSize ?? null,
+        responseJson: entry.responseJson,
+        cachedAt: entry.cachedAt,
+        expiresAt: entry.expiresAt,
+      })
+      .onConflictDoUpdate({
+        target: searchResultCache.cacheKey,
+        set: {
+          query: entry.query,
+          expectedSize: entry.expectedSize ?? null,
+          responseJson: entry.responseJson,
+          cachedAt: entry.cachedAt,
+          expiresAt: entry.expiresAt,
+        },
+      });
+  }
+
+  async deleteSearchResultCache(cacheKey: string): Promise<void> {
+    await db.delete(searchResultCache).where(eq(searchResultCache.cacheKey, cacheKey));
+  }
+
+  async cleanupExpiredSearchResultCache(now = new Date()): Promise<number> {
+    const expired = await db
+      .select({ cacheKey: searchResultCache.cacheKey })
+      .from(searchResultCache)
+      .where(sql`${searchResultCache.expiresAt} <= ${now}`);
+    if (expired.length === 0) return 0;
+    await db.delete(searchResultCache).where(sql`${searchResultCache.expiresAt} <= ${now}`);
+    return expired.length;
   }
 }
 

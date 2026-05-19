@@ -107,6 +107,10 @@ vi.mock("../storage.js", () => ({
     getAllReleaseBlacklists: vi.fn().mockResolvedValue([]),
     removeReleaseBlacklist: vi.fn(),
     getReleaseBlacklistSet: vi.fn().mockResolvedValue(new Set()),
+    getFreshSearchResultCache: vi.fn().mockResolvedValue(undefined),
+    setSearchResultCache: vi.fn().mockResolvedValue(undefined),
+    deleteSearchResultCache: vi.fn().mockResolvedValue(undefined),
+    cleanupExpiredSearchResultCache: vi.fn().mockResolvedValue(0),
   },
 }));
 
@@ -279,6 +283,10 @@ describe("API Routes - Extended Coverage", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    vi.mocked(storage.getFreshSearchResultCache).mockResolvedValue(undefined);
+    vi.mocked(storage.cleanupExpiredSearchResultCache).mockResolvedValue(0);
+    vi.mocked(storage.setSearchResultCache).mockResolvedValue(undefined);
+    vi.mocked(storage.deleteSearchResultCache).mockResolvedValue(undefined);
     app = express();
     app.use(express.json());
     await registerRoutes(app);
@@ -1988,6 +1996,114 @@ describe("API Routes - Extended Coverage", () => {
   });
 
   // ─── Discord Settings ───
+  describe("GET /api/search - cached results", () => {
+    it("should serve fresh cached per-game search results", async () => {
+      vi.mocked(storage.getGame).mockResolvedValue({
+        id: "game-1",
+        userId: "user-1",
+        title: "Test Game",
+      } as any);
+      vi.mocked(storage.getFreshSearchResultCache).mockResolvedValue({
+        cacheKey: "cache-1",
+        userId: "user-1",
+        gameId: "game-1",
+        query: "Test Game",
+        expectedSize: null,
+        responseJson: JSON.stringify({
+          items: [{ title: "Test.Game-CODEX", link: "https://example.test/nzb" }],
+          total: 1,
+          offset: 0,
+          diagnostics: { attempts: [] },
+        }),
+        cachedAt: new Date("2026-05-18T00:00:00Z"),
+        expiresAt: new Date("2026-05-19T00:00:00Z"),
+      });
+
+      const response = await request(app).get("/api/search?query=Test+Game&gameId=game-1");
+
+      expect(response.status).toBe(200);
+      expect(response.body.cache.hit).toBe(true);
+      expect(response.body.items[0].title).toBe("Test.Game-CODEX");
+      expect(searchAllIndexers).not.toHaveBeenCalled();
+    });
+
+    it("should bypass cached search results when refresh is requested", async () => {
+      vi.mocked(storage.getGame).mockResolvedValue({
+        id: "game-1",
+        userId: "user-1",
+        title: "Test Game",
+      } as any);
+      vi.mocked(storage.getFreshSearchResultCache).mockResolvedValue({
+        cacheKey: "cache-1",
+        userId: "user-1",
+        gameId: "game-1",
+        query: "Test Game",
+        expectedSize: null,
+        responseJson: JSON.stringify({
+          items: [{ title: "Cached", link: "https://example.test/cached" }],
+          total: 1,
+          offset: 0,
+          diagnostics: { attempts: [] },
+        }),
+        cachedAt: new Date("2026-05-18T00:00:00Z"),
+        expiresAt: new Date("2026-05-19T00:00:00Z"),
+      });
+      vi.mocked(searchAllIndexers).mockResolvedValue({
+        items: [{ title: "Fresh", link: "https://example.test/fresh", downloadType: "usenet" }],
+        total: 1,
+        errors: [],
+        diagnostics: { attempts: [] },
+      });
+
+      const response = await request(app).get(
+        "/api/search?query=Test+Game&gameId=game-1&refresh=1"
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.body.cache.hit).toBe(false);
+      expect(response.body.items[0].title).toBe("Fresh");
+      expect(storage.deleteSearchResultCache).toHaveBeenCalled();
+      expect(searchAllIndexers).toHaveBeenCalled();
+    });
+  });
+
+  describe("POST /api/search/preload", () => {
+    it("should preload visible user games into the search cache", async () => {
+      vi.mocked(storage.getGame)
+        .mockResolvedValueOnce({ id: "game-1", userId: "user-1", title: "Game One" } as any)
+        .mockResolvedValueOnce({ id: "game-2", userId: "user-1", title: "Game Two" } as any);
+      vi.mocked(searchAllIndexers).mockResolvedValue({
+        items: [],
+        total: 0,
+        errors: [],
+        diagnostics: { attempts: [] },
+      });
+
+      const response = await request(app)
+        .post("/api/search/preload")
+        .send({ gameIds: ["game-1", "game-2"] });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ requested: 2, searched: 2, cached: 0, failed: 0 });
+      expect(storage.cleanupExpiredSearchResultCache).toHaveBeenCalled();
+      expect(storage.setSearchResultCache).toHaveBeenCalledTimes(2);
+    });
+
+    it("should skip games outside the authenticated user's library", async () => {
+      vi.mocked(storage.getGame)
+        .mockResolvedValueOnce({ id: "game-1", userId: "other-user", title: "Other" } as any)
+        .mockResolvedValueOnce(undefined as any);
+
+      const response = await request(app)
+        .post("/api/search/preload")
+        .send({ gameIds: ["game-1", "missing"] });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ requested: 2, searched: 0, skipped: 2 });
+      expect(searchAllIndexers).not.toHaveBeenCalled();
+    });
+  });
+
   describe("Activity and system endpoints", () => {
     it("should return activity queue with downloader errors", async () => {
       vi.mocked(storage.getEnabledDownloaders).mockResolvedValue([
