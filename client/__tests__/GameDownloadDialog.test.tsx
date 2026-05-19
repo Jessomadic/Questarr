@@ -58,6 +58,7 @@ vi.mock("lucide-react", () => ({
   Users: (props: Record<string, unknown>) => <div data-testid="icon-users" {...props} />,
   Calendar: (props: Record<string, unknown>) => <div data-testid="icon-calendar" {...props} />,
   Loader2: (props: Record<string, unknown>) => <div data-testid="icon-loader" {...props} />,
+  RefreshCw: (props: Record<string, unknown>) => <div data-testid="icon-refresh" {...props} />,
   Search: (props: Record<string, unknown>) => <div data-testid="icon-search" {...props} />,
   Plus: () => <div />,
   Edit: () => <div />,

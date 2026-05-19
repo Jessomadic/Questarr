@@ -232,6 +232,21 @@ export const releaseBlacklist = sqliteTable(
   (t) => [uniqueIndex("release_blacklist_game_title_idx").on(t.gameId, t.releaseTitle)]
 );
 
+export const searchResultCache = sqliteTable("search_result_cache", {
+  cacheKey: text("cache_key").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  gameId: text("game_id")
+    .notNull()
+    .references(() => games.id, { onDelete: "cascade" }),
+  query: text("query").notNull(),
+  expectedSize: integer("expected_size"),
+  responseJson: text("response_json").notNull(),
+  cachedAt: integer("cached_at", { mode: "timestamp_ms" }).notNull(),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 export const notifications = sqliteTable("notifications", {
   id: text("id").primaryKey(),
   userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
@@ -467,6 +482,8 @@ export type InsertGameDownload = (typeof insertGameDownloadSchema)["_output"];
 
 export type XrelNotifiedRelease = typeof xrelNotifiedReleases.$inferSelect;
 export type InsertXrelNotifiedRelease = (typeof insertXrelNotifiedReleaseSchema)["_output"];
+
+export type SearchResultCache = typeof searchResultCache.$inferSelect;
 
 // Legacy type names for backward compatibility
 export type GameDownloadLegacy = GameDownload;

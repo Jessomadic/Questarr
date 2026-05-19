@@ -61,6 +61,7 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import os from "os";
+import crypto from "crypto";
 import {
   clearAuthCookies,
   csrfProtection,
@@ -114,6 +115,21 @@ import {
 // Cache-Control header values for IGDB discovery endpoints
 const CC_IGDB_GAME_LIST = "public, max-age=3600, stale-while-revalidate=600";
 const CC_IGDB_METADATA = "public, max-age=86400, stale-while-revalidate=3600";
+const SEARCH_RESULT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+type SearchResponsePayload = {
+  items: unknown[];
+  total: number;
+  offset: number;
+  blacklistedCount?: number;
+  diagnostics: Record<string, unknown>;
+  errors?: string[];
+  cache?: {
+    hit: boolean;
+    cachedAt?: string;
+    expiresAt?: string;
+  };
+};
 
 const updateRequestSchema = z.object({
   channel: z.enum(["stable", "prerelease"]).optional(),
@@ -402,8 +418,201 @@ export function parseCategories(input: unknown): string[] | undefined {
   return undefined;
 }
 
+function searchCacheKey({
+  userId,
+  gameId,
+  query,
+  expectedSize,
+}: {
+  userId: string;
+  gameId: string;
+  query: string;
+  expectedSize?: number;
+}): string {
+  return crypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify({
+        version: 1,
+        userId,
+        gameId,
+        query: normalizeTitle(query),
+        expectedSize: expectedSize ?? null,
+      })
+    )
+    .digest("hex");
+}
+
+function isRefreshRequested(value: unknown): boolean {
+  return typeof value === "string" && ["1", "true", "yes"].includes(value.toLowerCase());
+}
+
 function isNewznabIndexer(indexer: Pick<Indexer, "protocol">): boolean {
   return indexer.protocol === "newznab";
+}
+
+async function runAggregatedIndexerSearch({
+  query,
+  gameId,
+  userId,
+  categories,
+  limit,
+  offset,
+  expectedSize,
+  refresh,
+  allowCache,
+}: {
+  query: string;
+  gameId?: string;
+  userId?: string;
+  categories?: string[];
+  limit: number;
+  offset: number;
+  expectedSize?: number;
+  refresh: boolean;
+  allowCache: boolean;
+}): Promise<SearchResponsePayload> {
+  const normalizedExpectedSize =
+    expectedSize != null && Number.isFinite(expectedSize) && expectedSize > 0
+      ? expectedSize
+      : undefined;
+  const game = gameId ? await storage.getGame(gameId) : undefined;
+  const userOwnsGame = !!game && !!userId && game.userId === userId;
+  const searchTitle = userOwnsGame ? game.title : query.trim();
+  const canUseCache =
+    allowCache &&
+    userOwnsGame &&
+    !!userId &&
+    !!gameId &&
+    categories === undefined &&
+    offset === 0 &&
+    limit === 50;
+  const cacheKey =
+    canUseCache && userId && gameId
+      ? searchCacheKey({ userId, gameId, query, expectedSize: normalizedExpectedSize })
+      : undefined;
+
+  if (cacheKey && refresh) {
+    await storage.deleteSearchResultCache(cacheKey);
+  }
+
+  if (cacheKey && !refresh) {
+    const cached = await storage.getFreshSearchResultCache(cacheKey);
+    if (cached) {
+      return {
+        ...(JSON.parse(cached.responseJson) as SearchResponsePayload),
+        cache: {
+          hit: true,
+          cachedAt: cached.cachedAt.toISOString(),
+          expiresAt: cached.expiresAt.toISOString(),
+        },
+      };
+    }
+  }
+
+  const [releaseProfile, customFormats] = userId
+    ? await Promise.all([
+        storage.getDefaultReleaseProfile?.(userId) ?? DEFAULT_RELEASE_PROFILE,
+        storage.getCustomFormats?.(userId) ?? DEFAULT_CUSTOM_FORMATS,
+      ])
+    : [DEFAULT_RELEASE_PROFILE, DEFAULT_CUSTOM_FORMATS];
+  const xrelBaseUrl =
+    (await storage.getSystemConfig("xrel_api_base"))?.trim() ||
+    process.env.XREL_API_BASE ||
+    DEFAULT_XREL_BASE;
+  const xrelTrust = await getXrelTrustedReleaseTitlesForScoring(
+    searchTitle,
+    xrelBaseUrl,
+    releaseProfile.preferredPlatform
+  );
+
+  const { items, total, errors, diagnostics } = await searchAllIndexers({
+    query: query.trim(),
+    gameTitle: searchTitle,
+    category: categories,
+    categoryWasExplicit: categories !== undefined,
+    limit,
+    offset,
+    expectedSize: normalizedExpectedSize,
+    xrelTrustedReleaseTitles: xrelTrust.trustedTitles,
+    xrelSearchReleaseTitles: xrelTrust.searchTitles,
+    xrelReleaseMatches: xrelTrust.releaseMatches,
+    releaseProfile,
+    customFormats,
+  });
+
+  let filteredItems = items;
+  let blacklistedCount = 0;
+  if (gameId && userId && game && game.userId === userId) {
+    const [blacklisted, userSettings] = await Promise.all([
+      storage.getReleaseBlacklistSet(gameId),
+      storage.getUserSettings(userId),
+    ]);
+    filteredItems = filterBlacklistedReleases(items, blacklisted);
+    blacklistedCount = items.length - filteredItems.length;
+
+    const isCanonicalSearch = normalizeTitle(query.trim()) === normalizeTitle(game.title);
+    if (isCanonicalSearch) {
+      const preferredPlatform = userSettings?.preferredPlatform ?? null;
+      const platformFiltered = preferredPlatform
+        ? filteredItems.filter((item) => {
+            const { platform } = parseReleaseMetadata(item.title);
+            return matchesPlatformFilter(platform, preferredPlatform);
+          })
+        : filteredItems;
+      const acceptedItems = platformFiltered.filter(
+        (item) => item.releaseDecision?.accepted ?? true
+      );
+      storage
+        .updateGameSearchResultsAvailable(game.id, acceptedItems.length > 0)
+        .catch((err) => routesLogger.warn({ err }, "Failed to update searchResultsAvailable"));
+    }
+  }
+
+  const payload: SearchResponsePayload = {
+    items: filteredItems,
+    total,
+    offset,
+    ...(blacklistedCount > 0 ? { blacklistedCount } : {}),
+    diagnostics: {
+      ...diagnostics,
+      totalBeforeBlacklist: total,
+      blacklistedCount,
+      xrelTrustedReleaseCount: xrelTrust.trustedTitles.length,
+      xrelCandidateReleaseCount: xrelTrust.searchTitles.length,
+      ...(xrelTrust.error ? { xrelError: xrelTrust.error } : {}),
+    },
+    errors: errors.length > 0 ? errors : undefined,
+    ...(cacheKey
+      ? {
+          cache: {
+            hit: false,
+          },
+        }
+      : {}),
+  };
+
+  if (cacheKey && userId && gameId) {
+    const cachedAt = new Date();
+    const expiresAt = new Date(cachedAt.getTime() + SEARCH_RESULT_CACHE_TTL_MS);
+    await storage.setSearchResultCache({
+      cacheKey,
+      userId,
+      gameId,
+      query,
+      expectedSize: normalizedExpectedSize ?? null,
+      responseJson: JSON.stringify({ ...payload, cache: undefined }),
+      cachedAt,
+      expiresAt,
+    });
+    payload.cache = {
+      hit: false,
+      cachedAt: cachedAt.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+    };
+  }
+
+  return payload;
 }
 
 function testIndexerConnection(indexer: Indexer) {
@@ -541,9 +750,10 @@ async function handleAggregatedIndexerSearch(req: Request, res: Response) {
       typeof req.query.expectedSize === "string" ? Number(req.query.expectedSize) : undefined;
 
     const categories = parseCategories(category || cat);
+    const refresh = isRefreshRequested(req.query.refresh);
 
     routesLogger.info(
-      { query, categories, limit, offset, expectedSize },
+      { query, categories, limit, offset, expectedSize, refresh },
       "Handling aggregated indexer search request"
     );
 
@@ -551,94 +761,19 @@ async function handleAggregatedIndexerSearch(req: Request, res: Response) {
       return res.status(400).json({ error: "Search query required" });
     }
 
-    const gameId = req.query.gameId as string | undefined;
-    const userId = req.user?.id;
-    const game = gameId ? await storage.getGame(gameId) : undefined;
-    const userOwnsGame = !!game && !!userId && game.userId === userId;
-    const searchTitle = userOwnsGame ? game.title : query.trim();
-    const [releaseProfile, customFormats] = userId
-      ? await Promise.all([
-          storage.getDefaultReleaseProfile?.(userId) ?? DEFAULT_RELEASE_PROFILE,
-          storage.getCustomFormats?.(userId) ?? DEFAULT_CUSTOM_FORMATS,
-        ])
-      : [DEFAULT_RELEASE_PROFILE, DEFAULT_CUSTOM_FORMATS];
-    const xrelBaseUrl =
-      (await storage.getSystemConfig("xrel_api_base"))?.trim() ||
-      process.env.XREL_API_BASE ||
-      DEFAULT_XREL_BASE;
-    const xrelTrust = await getXrelTrustedReleaseTitlesForScoring(
-      searchTitle,
-      xrelBaseUrl,
-      releaseProfile.preferredPlatform
-    );
-
-    const { items, total, errors, diagnostics } = await searchAllIndexers({
+    const payload = await runAggregatedIndexerSearch({
       query: query.trim(),
-      gameTitle: searchTitle,
-      category: categories,
-      categoryWasExplicit: categories !== undefined,
+      gameId: req.query.gameId as string | undefined,
+      userId: req.user?.id,
+      categories,
       limit,
       offset,
-      expectedSize:
-        expectedSize != null && Number.isFinite(expectedSize) && expectedSize > 0
-          ? expectedSize
-          : undefined,
-      xrelTrustedReleaseTitles: xrelTrust.trustedTitles,
-      xrelSearchReleaseTitles: xrelTrust.searchTitles,
-      xrelReleaseMatches: xrelTrust.releaseMatches,
-      releaseProfile,
-      customFormats,
+      expectedSize,
+      refresh,
+      allowCache: true,
     });
 
-    // Filter out blacklisted releases when a gameId context is provided
-    let filteredItems = items;
-    let blacklistedCount = 0;
-    if (gameId && req.user) {
-      if (game && game.userId === req.user.id) {
-        const [blacklisted, userSettings] = await Promise.all([
-          storage.getReleaseBlacklistSet(gameId),
-          storage.getUserSettings(req.user.id),
-        ]);
-        filteredItems = filterBlacklistedReleases(items, blacklisted);
-        blacklistedCount = items.length - filteredItems.length;
-
-        // Update the "has results" flag only for canonical game-title searches so that
-        // partial/custom user-typed queries in the download dialog don't flip the badge
-        // based on a transient, narrow result set. Runs async to avoid blocking the response.
-        const isCanonicalSearch = normalizeTitle(query.trim()) === normalizeTitle(game.title);
-        if (isCanonicalSearch) {
-          const preferredPlatform = userSettings?.preferredPlatform ?? null;
-          const platformFiltered = preferredPlatform
-            ? filteredItems.filter((item) => {
-                const { platform } = parseReleaseMetadata(item.title);
-                return matchesPlatformFilter(platform, preferredPlatform);
-              })
-            : filteredItems;
-          const acceptedItems = platformFiltered.filter(
-            (item) => item.releaseDecision?.accepted ?? true
-          );
-          storage
-            .updateGameSearchResultsAvailable(game.id, acceptedItems.length > 0)
-            .catch((err) => routesLogger.warn({ err }, "Failed to update searchResultsAvailable"));
-        }
-      }
-    }
-
-    res.json({
-      items: filteredItems,
-      total,
-      offset,
-      ...(blacklistedCount > 0 ? { blacklistedCount } : {}),
-      diagnostics: {
-        ...diagnostics,
-        totalBeforeBlacklist: total,
-        blacklistedCount,
-        xrelTrustedReleaseCount: xrelTrust.trustedTitles.length,
-        xrelCandidateReleaseCount: xrelTrust.searchTitles.length,
-        ...(xrelTrust.error ? { xrelError: xrelTrust.error } : {}),
-      },
-      errors: errors.length > 0 ? errors : undefined,
-    });
+    res.json(payload);
   } catch (error) {
     console.error("Error searching indexers:", error);
     res.status(500).json({ error: "Failed to search indexers" });
@@ -2722,6 +2857,72 @@ export async function registerRoutes(app: Express): Promise<Server> {
     validateRequest,
     handleAggregatedIndexerSearch
   );
+
+  app.post("/api/search/preload", authenticateToken, async (req, res) => {
+    const schema = z.object({
+      gameIds: z.array(z.string().trim().min(1)).min(1).max(250),
+      force: z.boolean().optional().default(false),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res
+        .status(400)
+        .json({ error: "Invalid preload request", details: parsed.error.errors });
+    }
+
+    try {
+      const uniqueGameIds = Array.from(new Set(parsed.data.gameIds));
+      await storage.cleanupExpiredSearchResultCache();
+
+      let searched = 0;
+      let cached = 0;
+      let skipped = 0;
+      const errors: Array<{ gameId: string; title?: string; error: string }> = [];
+
+      for (const gameId of uniqueGameIds) {
+        const game = await storage.getGame(gameId);
+        if (!game || game.userId !== req.user!.id || game.hidden) {
+          skipped++;
+          continue;
+        }
+
+        try {
+          const payload = await runAggregatedIndexerSearch({
+            query: game.title,
+            gameId: game.id,
+            userId: req.user!.id,
+            categories: undefined,
+            limit: 50,
+            offset: 0,
+            expectedSize: undefined,
+            refresh: parsed.data.force,
+            allowCache: true,
+          });
+          if (payload.cache?.hit) cached++;
+          else searched++;
+        } catch (error) {
+          errors.push({
+            gameId: game.id,
+            title: game.title,
+            error: error instanceof Error ? error.message : "Unknown error",
+          });
+        }
+      }
+
+      res.json({
+        requested: uniqueGameIds.length,
+        searched,
+        cached,
+        skipped,
+        failed: errors.length,
+        errors,
+        expiresInHours: 24,
+      });
+    } catch (error) {
+      routesLogger.error({ error }, "error preloading game search results");
+      res.status(500).json({ error: "Failed to preload search results" });
+    }
+  });
 
   app.get("/api/release-profiles", async (req, res) => {
     try {

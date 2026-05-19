@@ -9,9 +9,12 @@ import {
   CheckCircle2,
   EyeOff,
   Filter,
+  Loader2,
   LayoutGrid,
   Library,
   Plus,
+  Search,
+  CheckSquare,
   Settings2,
   X,
 } from "lucide-react";
@@ -56,6 +59,7 @@ export default function Dashboard() {
   const { viewMode, setViewMode, listDensity, setListDensity } = useViewControls("dashboard");
   const [gridColumns, setGridColumns] = useLocalStorageState("dashboardGridColumns", 5);
   const [showHiddenGames, setShowHiddenGames] = useLocalStorageState("showHiddenGames", false);
+  const [selectedGameIds, setSelectedGameIds] = useState<Set<string>>(new Set());
 
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -119,6 +123,14 @@ export default function Dashboard() {
     });
   }, [games, statusFilter, genreFilter, platformFilter]);
 
+  useEffect(() => {
+    const visibleIds = new Set(filteredGames.map((game) => game.id));
+    setSelectedGameIds((previous) => {
+      const next = new Set(Array.from(previous).filter((id) => visibleIds.has(id)));
+      return next.size === previous.size ? previous : next;
+    });
+  }, [filteredGames]);
+
   const activeFilters = useMemo(() => {
     const filters: { label: string; onRemove: () => void }[] = [];
     if (statusFilter !== "all")
@@ -142,6 +154,34 @@ export default function Dashboard() {
   const stableLibStats = stableLibStatsRef.current;
 
   const filtersActive = filteredGames.length < games.length;
+  const selectedVisibleCount = selectedGameIds.size;
+
+  const preloadSearchMutation = useMutation({
+    mutationFn: async ({ gameIds, force = false }: { gameIds: string[]; force?: boolean }) => {
+      const response = await apiRequest("POST", "/api/search/preload", { gameIds, force });
+      return response.json() as Promise<{
+        requested: number;
+        searched: number;
+        cached: number;
+        skipped: number;
+        failed: number;
+      }>;
+    },
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/games"] });
+      toast({
+        title: "Search preload complete",
+        description: `${result.searched} searched, ${result.cached} already cached, ${result.skipped} skipped${result.failed ? `, ${result.failed} failed` : ""}.`,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Search preload failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
 
   // Sync dashboard search query to the add-game store so the Header's AddGameModal
   // can pre-fill when opened while the user has typed something here.
@@ -169,6 +209,35 @@ export default function Dashboard() {
     },
     [hiddenMutation]
   );
+
+  const handleToggleSelected = useCallback((gameId: string, selected: boolean) => {
+    setSelectedGameIds((previous) => {
+      const next = new Set(previous);
+      if (selected) next.add(gameId);
+      else next.delete(gameId);
+      return next;
+    });
+  }, []);
+
+  const visibleGameIds = useMemo(() => filteredGames.map((game) => game.id), [filteredGames]);
+
+  const handleSelectVisible = useCallback(() => {
+    setSelectedGameIds((previous) => {
+      if (previous.size === visibleGameIds.length) return new Set();
+      return new Set(visibleGameIds);
+    });
+  }, [visibleGameIds]);
+
+  const handlePreloadSelected = useCallback(() => {
+    const gameIds = Array.from(selectedGameIds);
+    if (gameIds.length === 0) return;
+    preloadSearchMutation.mutate({ gameIds });
+  }, [preloadSearchMutation, selectedGameIds]);
+
+  const handlePreloadAllVisible = useCallback(() => {
+    if (visibleGameIds.length === 0) return;
+    preloadSearchMutation.mutate({ gameIds: visibleGameIds });
+  }, [preloadSearchMutation, visibleGameIds]);
 
   return (
     <div className="h-full overflow-auto p-6" data-testid="layout-dashboard">
@@ -236,6 +305,58 @@ export default function Dashboard() {
           }}
           actions={
             <>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5"
+                onClick={handleSelectVisible}
+                disabled={filteredGames.length === 0 || preloadSearchMutation.isPending}
+                aria-label={
+                  selectedVisibleCount === filteredGames.length
+                    ? "Clear selected games"
+                    : "Select visible games"
+                }
+              >
+                <CheckSquare className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">
+                  {selectedVisibleCount === filteredGames.length && filteredGames.length > 0
+                    ? "Clear"
+                    : "Select"}
+                </span>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5"
+                onClick={handlePreloadSelected}
+                disabled={selectedVisibleCount === 0 || preloadSearchMutation.isPending}
+              >
+                {preloadSearchMutation.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Search className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden sm:inline">Search selected</span>
+                {selectedVisibleCount > 0 && (
+                  <span className="ml-0.5 rounded-full bg-primary text-primary-foreground text-[10px] font-semibold min-w-4 h-4 px-1 flex items-center justify-center">
+                    {selectedVisibleCount}
+                  </span>
+                )}
+              </Button>
+              <Button
+                variant="default"
+                size="sm"
+                className="h-8 gap-1.5"
+                onClick={handlePreloadAllVisible}
+                disabled={filteredGames.length === 0 || preloadSearchMutation.isPending}
+              >
+                {preloadSearchMutation.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Search className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden sm:inline">Search all</span>
+              </Button>
               <Button
                 variant={showFilters ? "secondary" : "outline"}
                 size="sm"
@@ -456,6 +577,9 @@ export default function Dashboard() {
             columns={gridColumns}
             viewMode={viewMode}
             density={listDensity}
+            selectable
+            selectedGameIds={selectedGameIds}
+            onToggleSelected={handleToggleSelected}
           />
         )}
       </div>

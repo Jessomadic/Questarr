@@ -1,5 +1,6 @@
 import React, { memo, useState, useEffect, lazy, Suspense } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Download, Info, Star, Calendar, Eye, EyeOff, Loader2 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +28,9 @@ interface CompactGameCardProps {
   isDiscovery?: boolean;
   density?: "comfortable" | "compact" | "ultra-compact";
   downloadSummary?: DownloadSummary;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelected?: (gameId: string, selected: boolean) => void;
 }
 
 const getNextStatusInfo = (status: GameStatus): { id: GameStatus; label: string } => {
@@ -43,6 +47,9 @@ const CompactGameCard = ({
   isDiscovery = false,
   density = "comfortable",
   downloadSummary,
+  selectable = false,
+  selected = false,
+  onToggleSelected,
 }: CompactGameCardProps) => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -136,6 +143,15 @@ const CompactGameCard = ({
         )}
         data-testid={`card-game-compact-${game.id}`}
       >
+        {selectable && (
+          <div onClick={(event) => event.stopPropagation()} className="flex-shrink-0">
+            <Checkbox
+              checked={selected}
+              onCheckedChange={(checked) => onToggleSelected?.(game.id, checked === true)}
+              aria-label={`Select ${game.title} for search preload`}
+            />
+          </div>
+        )}
         {/* Cover Image */}
         {density !== "ultra-compact" && (
           <div

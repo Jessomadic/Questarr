@@ -1,6 +1,7 @@
 import React from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Download, Info, Star, Calendar, Eye, EyeOff, Loader2 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +30,9 @@ interface GameCardProps {
   onToggleHidden?: (gameId: string, hidden: boolean) => void;
   isDiscovery?: boolean;
   downloadSummary?: DownloadSummary;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelected?: (gameId: string, selected: boolean) => void;
 }
 
 // ⚡ Bolt: Using React.memo to prevent unnecessary re-renders of the GameCard
@@ -42,6 +46,9 @@ const GameCard = ({
   onToggleHidden,
   isDiscovery = false,
   downloadSummary,
+  selectable = false,
+  selected = false,
+  onToggleSelected,
 }: GameCardProps) => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -137,6 +144,18 @@ const GameCard = ({
       data-testid={`card-game-${game.id}`}
     >
       <div className="relative">
+        {selectable && (
+          <div
+            className="absolute top-2 left-2 z-20 rounded bg-background/90 p-1 shadow"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <Checkbox
+              checked={selected}
+              onCheckedChange={(checked) => onToggleSelected?.(game.id, checked === true)}
+              aria-label={`Select ${game.title} for search preload`}
+            />
+          </div>
+        )}
         {/* ⚡ Bolt: Lazy loading images prevents fetching all game covers upfront,
             improving initial page load speed, especially on pages with many carousels. */}
         <img
