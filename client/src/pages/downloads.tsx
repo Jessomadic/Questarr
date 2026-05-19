@@ -37,6 +37,7 @@ import {
   Link2,
   Search,
   X,
+  ArchiveRestore,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -80,6 +81,14 @@ interface DownloadStatus {
   // Questarr tracking fields
   trackedByQuestarr?: boolean;
   downloaderCategory?: string;
+  downloadDir?: string;
+  extraction?: {
+    state: "not-needed" | "needed" | "extracting" | "extracted" | "error";
+    archiveName?: string;
+    archiveSize?: number;
+    destinationPath?: string;
+    message?: string;
+  };
 }
 
 interface DownloaderError {
@@ -320,6 +329,38 @@ export default function Downloads() {
     },
   });
 
+  const extractMutation = useMutation({
+    mutationFn: async ({
+      downloaderId,
+      downloadId,
+    }: {
+      downloaderId: string;
+      downloadId: string;
+    }) => {
+      const response = await fetch(
+        `/api/downloaders/${downloaderId}/downloads/${downloadId}/extract`,
+        {
+          method: "POST",
+          headers: localStorage.getItem("token")
+            ? { Authorization: `Bearer ${localStorage.getItem("token")}` }
+            : undefined,
+        }
+      );
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({ error: "Failed to start extraction" }));
+        throw new Error(error.error || "Failed to start extraction");
+      }
+      return response.json();
+    },
+    onSuccess: (result) => {
+      toast({ title: result.extraction?.message || "Extraction started" });
+      invalidateDownloadCaches();
+    },
+    onError: (error: Error) => {
+      toast({ title: error.message || "Failed to start extraction", variant: "destructive" });
+    },
+  });
+
   const handlePause = (download: DownloadStatus) => {
     pauseMutation.mutate({
       downloaderId: download.downloaderId,
@@ -339,6 +380,13 @@ export default function Downloads() {
       downloaderId: download.downloaderId,
       downloadId: download.id,
       deleteFiles,
+    });
+  };
+
+  const handleExtract = (download: DownloadStatus) => {
+    extractMutation.mutate({
+      downloaderId: download.downloaderId,
+      downloadId: download.id,
     });
   };
 
@@ -614,6 +662,42 @@ export default function Downloads() {
                             Unpack: {formatUnpackStatus(download.unpackStatus!)}
                           </Badge>
                         )}
+                        {download.extraction?.state === "needed" && (
+                          <Badge
+                            variant="outline"
+                            data-testid={`badge-extraction-needed-${download.id}`}
+                            aria-label={`Extraction needed: ${download.extraction.archiveName}`}
+                          >
+                            Extract: {download.extraction.archiveName}
+                          </Badge>
+                        )}
+                        {download.extraction?.state === "extracting" && (
+                          <Badge
+                            variant="outline"
+                            data-testid={`badge-extracting-${download.id}`}
+                            aria-label="Extraction in progress"
+                          >
+                            Extracting
+                          </Badge>
+                        )}
+                        {download.extraction?.state === "extracted" && (
+                          <Badge
+                            variant="outline"
+                            data-testid={`badge-extracted-${download.id}`}
+                            aria-label="Extraction completed"
+                          >
+                            Extracted
+                          </Badge>
+                        )}
+                        {download.extraction?.state === "error" && (
+                          <Badge
+                            variant="destructive"
+                            data-testid={`badge-extraction-error-${download.id}`}
+                            aria-label={`Extraction error: ${download.extraction.message}`}
+                          >
+                            Extraction error
+                          </Badge>
+                        )}
                         {shouldShowSpeedBadge(download.downloadSpeed) && (
                           <Badge
                             variant="outline"
@@ -737,6 +821,16 @@ export default function Downloads() {
                           <Link2 className="h-4 w-4 mr-2" />
                           Link to Game
                         </DropdownMenuItem>
+                        {download.extraction?.state === "needed" && (
+                          <DropdownMenuItem
+                            onClick={() => handleExtract(download)}
+                            disabled={extractMutation.isPending}
+                            data-testid={`button-extract-${download.id}`}
+                          >
+                            <ArchiveRestore className="h-4 w-4 mr-2" />
+                            Extract Archive
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem
                           onClick={() => handleRemove(download, false)}
                           data-testid={`button-remove-${download.id}`}

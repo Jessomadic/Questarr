@@ -1,4 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import fs from "fs/promises";
+import os from "os";
+import path from "path";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { DownloaderManager } from "../downloaders";
 import type { Downloader } from "../../shared/schema";
 
@@ -20,6 +23,7 @@ vi.mock("../ssrf.js", () => ({
 // Mock fetch
 const fetchMock = vi.fn();
 global.fetch = fetchMock;
+const tempDirs: string[] = [];
 
 function mockNzbFetch(content = "nzb content") {
   fetchMock.mockResolvedValueOnce({
@@ -28,10 +32,22 @@ function mockNzbFetch(content = "nzb content") {
   });
 }
 
+async function makeTempDir() {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "questarr-sab-test-"));
+  tempDirs.push(tempDir);
+  return tempDir;
+}
+
 describe("Downloader Comprehensive Tests", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     fetchMock.mockReset();
+  });
+
+  afterEach(async () => {
+    await Promise.all(
+      tempDirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true }))
+    );
   });
 
   // ==================== Transmission Tests ====================
@@ -431,6 +447,67 @@ describe("Downloader Comprehensive Tests", () => {
       expect(result?.progress).toBe(100);
       expect(result?.repairStatus).toBe("good");
       expect(result?.unpackStatus).toBe("completed");
+    });
+
+    it("should report completed SAB downloads that need archive extraction", async () => {
+      const completedPath = await makeTempDir();
+      await fs.writeFile(path.join(completedPath, "rune-forza.horizon.6.r00"), Buffer.alloc(8));
+      await fs.writeFile(path.join(completedPath, "rune-forza.horizon.6.rar"), Buffer.alloc(8));
+
+      mockQueueThenHistory({
+        history: {
+          slots: [
+            {
+              nzo_id: "nzo_extract",
+              name: "Forza.Horizon.6-RUNE",
+              status: "Completed",
+              fail_message: "",
+              path: completedPath,
+              bytes: 500000000,
+              category: "games",
+              download_time: 120,
+              completed: 1700000000,
+            },
+          ],
+        },
+      });
+
+      const result = await DownloaderManager.getDownloadStatus(downloader, "nzo_extract");
+
+      expect(result?.status).toBe("completed");
+      expect(result?.downloadDir).toBe(completedPath);
+      expect(result?.unpackStatus).toBeUndefined();
+      expect(result?.extraction?.state).toBe("needed");
+      expect(result?.extraction?.archiveName).toBe("rune-forza.horizon.6.rar");
+    });
+
+    it("should include completed history items in the SAB download list", async () => {
+      const completedPath = await makeTempDir();
+      await fs.writeFile(path.join(completedPath, "game.tar"), Buffer.alloc(8));
+      mockQueueThenHistory({
+        history: {
+          slots: [
+            {
+              nzo_id: "nzo_history",
+              name: "Finished Game",
+              status: "Completed",
+              fail_message: "",
+              path: completedPath,
+              bytes: 1000000,
+              category: "games",
+              download_time: 60,
+              completed: 1700000000,
+            },
+          ],
+        },
+      });
+
+      const result = await DownloaderManager.getAllDownloads(downloader);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe("nzo_history");
+      expect(result[0].status).toBe("completed");
+      expect(result[0].extraction?.state).toBe("needed");
     });
 
     it("should return error status when history shows a failed download", async () => {

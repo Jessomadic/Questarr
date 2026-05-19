@@ -546,9 +546,25 @@ export interface DownloadStatus {
   // Common fields
   error?: string;
   category?: string;
+  downloadDir?: string;
+  extraction?: DownloadExtractionInfo;
   // Questarr tracking fields
   trackedByQuestarr?: boolean; // True if the download was initiated through Questarr
   downloaderCategory?: string; // The category configured on the downloader (for display purposes)
+}
+
+export interface DownloadExtractionInfo {
+  state: "not-needed" | "needed" | "extracting" | "extracted" | "error";
+  archiveName?: string;
+  archivePath?: string;
+  archiveSize?: number;
+  destinationPath?: string;
+  currentLayer?: number;
+  maxLayers?: number;
+  archivesExtracted?: string[];
+  message?: string;
+  startedAt?: string;
+  completedAt?: string;
 }
 
 export interface DownloadDetails extends DownloadStatus {

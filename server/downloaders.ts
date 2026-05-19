@@ -11,6 +11,7 @@ import https from "https";
 import parseTorrent from "parse-torrent";
 import { XMLParser } from "fast-xml-parser";
 import { isSafeUrl, safeFetch } from "./ssrf.js";
+import { getArchiveExtractionInfo } from "./extraction.js";
 
 const DOWNLOAD_CLIENT_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36";
@@ -3630,34 +3631,7 @@ export class SABnzbdClient implements DownloaderClient {
           return null;
         }
 
-        let status: DownloadStatus["status"];
-        let repairStatus: DownloadStatus["repairStatus"];
-        let unpackStatus: DownloadStatus["unpackStatus"];
-
-        if (item.status === "Completed") {
-          status = "completed";
-          repairStatus = "good";
-          unpackStatus = "completed";
-        } else if (item.status === "Failed") {
-          status = "error";
-          repairStatus = "failed";
-        } else {
-          status = "paused";
-        }
-
-        return {
-          id: item.nzo_id,
-          name: item.name,
-          downloadType: "usenet",
-          status,
-          progress: status === "completed" ? 100 : 0,
-          size: item.bytes,
-          downloaded: item.bytes,
-          category: item.category,
-          error: status === "error" ? item.fail_message : undefined,
-          repairStatus,
-          unpackStatus,
-        };
+        return await this.mapHistoryItemToStatus(item);
       } catch (error) {
         downloadersLogger.error(
           { error, id, useFilter: useFilter },
@@ -3667,6 +3641,48 @@ export class SABnzbdClient implements DownloaderClient {
       }
     }
     return null;
+  }
+
+  private async mapHistoryItemToStatus(
+    item: SABnzbdHistory["slots"][number]
+  ): Promise<DownloadStatus> {
+    let status: DownloadStatus["status"];
+    let repairStatus: DownloadStatus["repairStatus"];
+    let unpackStatus: DownloadStatus["unpackStatus"];
+
+    if (item.status === "Completed") {
+      status = "completed";
+      repairStatus = "good";
+      unpackStatus = "completed";
+    } else if (item.status === "Failed") {
+      status = "error";
+      repairStatus = "failed";
+    } else {
+      status = "paused";
+    }
+
+    const extractionId = `sabnzbd:${this.downloader.id}:${item.nzo_id}`;
+    const extraction =
+      status === "completed" ? await getArchiveExtractionInfo(item.path, extractionId) : undefined;
+
+    return {
+      id: item.nzo_id,
+      name: item.name,
+      downloadType: "usenet",
+      status,
+      progress: status === "completed" ? 100 : 0,
+      size: item.bytes,
+      downloaded: item.bytes,
+      category: item.category,
+      downloadDir: item.path || undefined,
+      extraction,
+      error: status === "error" ? item.fail_message : undefined,
+      repairStatus,
+      unpackStatus:
+        extraction?.state === "needed" || extraction?.state === "extracting"
+          ? undefined
+          : unpackStatus,
+    };
   }
 
   async getDownloadDetails(id: string): Promise<DownloadDetails | null> {
@@ -3696,6 +3712,23 @@ export class SABnzbdClient implements DownloaderClient {
         if (status) {
           results.push(status);
         }
+      }
+
+      try {
+        const historyUrl = this.getApiUrl("history", { limit: "50" });
+        const historyResponse = await this.fetchWithFallback(historyUrl);
+        const historyData = await historyResponse.json();
+        const history: SABnzbdHistory = historyData.history;
+        const seenIds = new Set(results.map((download) => download.id));
+
+        for (const item of history?.slots ?? []) {
+          if (seenIds.has(item.nzo_id)) continue;
+          if (item.status !== "Completed" && item.status !== "Failed") continue;
+          results.push(await this.mapHistoryItemToStatus(item));
+          seenIds.add(item.nzo_id);
+        }
+      } catch (error) {
+        downloadersLogger.warn({ error }, "Failed to fetch SABnzbd history for download list");
       }
 
       return results;
