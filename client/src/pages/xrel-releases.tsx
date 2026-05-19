@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/table";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
+import { authHeaders } from "@/lib/queryClient";
 
 type XrelSource = "scene" | "p2p" | "all";
 
@@ -74,10 +75,6 @@ interface XrelSearchResponse {
 interface XrelCategoriesResponse {
   scene: Array<{ name: string; parent_cat?: string }>;
   p2p: Array<{ id: string; meta_cat?: string; sub_cat?: string }>;
-}
-
-function authHeaders(): HeadersInit {
-  return { Authorization: `Bearer ${localStorage.getItem("token")}` };
 }
 
 function formatDate(ts: number): string {

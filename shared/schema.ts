@@ -167,6 +167,9 @@ export const downloaders = sqliteTable("downloaders", {
   label: text("label").default("Questarr"),
   addStopped: integer("add_stopped", { mode: "boolean" }).default(false),
   removeCompleted: integer("remove_completed", { mode: "boolean" }).default(false),
+  allowSelfSignedCertificate: integer("allow_self_signed_certificate", { mode: "boolean" })
+    .notNull()
+    .default(false),
   postImportCategory: text("post_import_category"),
   settings: text("settings"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).default(

@@ -1,4 +1,3 @@
-// Force restart trigger
 import "dotenv/config";
 import express from "express";
 import https from "https";
@@ -16,6 +15,7 @@ import { ensureDatabase } from "./migrate.js";
 import { rssService } from "./rss.js";
 import { nexusmodsClient } from "./nexusmods.js";
 import { storage } from "./storage.js";
+import { redactSecrets } from "./security.js";
 
 const app = express();
 if (config.server.isProduction) {
@@ -53,19 +53,6 @@ app.use((req, res, next) => {
   res.on("finish", () => {
     const duration = Date.now() - start;
     if (path.startsWith("/api")) {
-      const isNoisyEndpoint =
-        ((path === "/api/downloads" ||
-          path === "/api/games" ||
-          path === "/api/notifications" ||
-          path === "/api/search" ||
-          path === "/api/rss/items") &&
-          req.method === "GET") ||
-        path.startsWith("/api/igdb/genre/") ||
-        path === "/api/igdb/popular" ||
-        path === "/api/igdb/upcoming" ||
-        path.match(/^\/api\/indexers\/[^/]+\/categories$/);
-
-      // Helper to truncate log data
       const truncateLogData = (data: unknown, depth = 0): unknown => {
         if (!data) return data;
         if (depth > 2) return "[Object/Array]"; // Aggressive depth limit
@@ -104,26 +91,22 @@ app.use((req, res, next) => {
         return data;
       };
 
-      // Always log metadata at info level
       expressLogger.info(
         {
           method: req.method,
           path,
           statusCode: res.statusCode,
           duration,
-          // Only include response body for non-noisy endpoints at info level, but truncated
-          response: isNoisyEndpoint ? undefined : truncateLogData(capturedJsonResponse),
         },
         `${req.method} ${path} ${res.statusCode} in ${duration}ms`
       );
 
-      // Log the full response body at debug level for noisy endpoints
-      if (isNoisyEndpoint) {
+      if (process.env.QUESTARR_LOG_API_RESPONSES === "true") {
         expressLogger.debug(
           {
             method: req.method,
             path,
-            response: capturedJsonResponse,
+            response: truncateLogData(redactSecrets(capturedJsonResponse)),
           },
           `${req.method} ${path} response body`
         );

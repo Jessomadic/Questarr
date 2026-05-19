@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { queryClient, clearSearchCache } from "@/lib/queryClient";
+import { queryClient, clearSearchCache, authHeaders } from "@/lib/queryClient";
 import { refreshIndexerQueries } from "@/lib/indexers-cache";
 import { asZodType, cn, compareEnabledPriorityName } from "@/lib/utils";
 import { Plus, Edit, Trash2, Check, X, Activity, RefreshCw } from "lucide-react";
@@ -115,15 +115,11 @@ export default function IndexersPage() {
 
   const syncProwlarrMutation = useMutation({
     mutationFn: async () => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch("/api/indexers/prowlarr/sync", {
         method: "POST",
-        headers,
+        headers: authHeaders("POST", { url: prowlarrUrl, apiKey: prowlarrApiKey }),
         body: JSON.stringify({ url: prowlarrUrl, apiKey: prowlarrApiKey }),
+        credentials: "include",
       });
       if (!response.ok) {
         const error = await response.json();
@@ -151,15 +147,11 @@ export default function IndexersPage() {
 
   const addMutation = useMutation({
     mutationFn: async (data: InsertIndexer) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch("/api/indexers", {
         method: "POST",
-        headers,
+        headers: authHeaders("POST", data),
         body: JSON.stringify(data),
+        credentials: "include",
       });
       if (!response.ok) throw new Error("Failed to add indexer");
       return response.json();
@@ -178,15 +170,11 @@ export default function IndexersPage() {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<InsertIndexer> }) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch(`/api/indexers/${id}`, {
         method: "PATCH",
-        headers,
+        headers: authHeaders("PATCH", data),
         body: JSON.stringify(data),
+        credentials: "include",
       });
       if (!response.ok) throw new Error("Failed to update indexer");
       return response.json();
@@ -205,14 +193,10 @@ export default function IndexersPage() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch(`/api/indexers/${id}`, {
         method: "DELETE",
-        headers,
+        headers: authHeaders("DELETE"),
+        credentials: "include",
       });
       if (!response.ok) throw new Error("Failed to delete indexer");
     },
@@ -228,15 +212,11 @@ export default function IndexersPage() {
 
   const toggleEnabledMutation = useMutation({
     mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch(`/api/indexers/${id}`, {
         method: "PATCH",
-        headers,
+        headers: authHeaders("PATCH", { enabled }),
         body: JSON.stringify({ enabled }),
+        credentials: "include",
       });
       if (!response.ok) throw new Error("Failed to toggle indexer");
       return response.json();
@@ -249,15 +229,11 @@ export default function IndexersPage() {
 
   const updatePriorityMutation = useMutation({
     mutationFn: async ({ id, priority }: { id: string; priority: number }) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch(`/api/indexers/${id}`, {
         method: "PATCH",
-        headers,
+        headers: authHeaders("PATCH", { priority }),
         body: JSON.stringify({ priority }),
+        credentials: "include",
       });
       if (!response.ok) throw new Error("Failed to update priority");
       return response.json();
@@ -270,16 +246,12 @@ export default function IndexersPage() {
 
   const testConnectionMutation = useMutation({
     mutationFn: async (data: { id?: string; formData?: InsertIndexer }) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       if (data.id) {
         // Test existing indexer by ID
         const response = await fetch(`/api/indexers/${data.id}/test`, {
           method: "POST",
-          headers,
+          headers: authHeaders("POST"),
+          credentials: "include",
         });
         if (!response.ok) {
           const error = await response.json();
@@ -290,8 +262,9 @@ export default function IndexersPage() {
         // Test with form data (new indexer)
         const response = await fetch(`/api/indexers/test`, {
           method: "POST",
-          headers,
+          headers: authHeaders("POST", data.formData),
           body: JSON.stringify(data.formData),
+          credentials: "include",
         });
         if (!response.ok) {
           const error = await response.json();
@@ -349,12 +322,10 @@ export default function IndexersPage() {
   const fetchCategories = async (indexerId: string) => {
     setLoadingCategories(true);
     try {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
-      const response = await fetch(`/api/indexers/${indexerId}/categories`, { headers });
+      const response = await fetch(`/api/indexers/${indexerId}/categories`, {
+        headers: authHeaders("GET"),
+        credentials: "include",
+      });
       if (response.ok) {
         const categories = (await response.json()) as { id: string; name: string }[];
         setAvailableCategories(

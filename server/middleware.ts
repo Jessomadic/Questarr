@@ -199,6 +199,11 @@ export const sanitizeIndexerData = [
     .withMessage("API key must be at most 500 characters"),
   body("protocol").optional().trim().isIn(["torznab", "newznab"]).withMessage("Invalid protocol"),
   body("enabled").optional().isBoolean().withMessage("Enabled must be a boolean").toBoolean(),
+  body("allowSelfSignedCertificate")
+    .optional()
+    .isBoolean()
+    .withMessage("Allow self-signed certificate must be a boolean")
+    .toBoolean(),
 ];
 
 // Sanitization rules for partial indexer updates (PATCH)
@@ -229,6 +234,11 @@ export const sanitizeIndexerUpdateData = [
     .withMessage("API key must be at most 500 characters"),
   body("protocol").optional().trim().isIn(["torznab", "newznab"]).withMessage("Invalid protocol"),
   body("enabled").optional().isBoolean().withMessage("Enabled must be a boolean").toBoolean(),
+  body("allowSelfSignedCertificate")
+    .optional()
+    .isBoolean()
+    .withMessage("Allow self-signed certificate must be a boolean")
+    .toBoolean(),
   body("priority")
     .optional()
     .isInt({ min: 1 })

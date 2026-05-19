@@ -275,6 +275,8 @@ jobs:
           if ($installer.Length -lt 10MB) {
             throw "Installer looks too small: $($installer.Length) bytes"
           }
+          $hash = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($installer.Name)" | Set-Content -LiteralPath "$installerPath.sha256" -Encoding ascii
 
           $requiredPaths = @(
             "release/payload/bin/node.exe",
@@ -299,7 +301,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: QuestarrSetup-${{ steps.meta.outputs.version }}-windows-x64
-          path: release/installer/${{ steps.meta.outputs.artifact }}
+          path: |
+            release/installer/${{ steps.meta.outputs.artifact }}
+            release/installer/${{ steps.meta.outputs.artifact }}.sha256
           if-no-files-found: error
 
       - name: Create or update GitHub release
@@ -310,6 +314,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $tag = "${{ steps.meta.outputs.tag }}"
           $installerPath = Join-Path "release/installer" "${{ steps.meta.outputs.artifact }}"
+          $checksumPath = "$installerPath.sha256"
           $notesPath = Join-Path "release" "windows-release-notes.md"
           $repo = $env:GITHUB_REPOSITORY
 
@@ -484,13 +489,14 @@ jobs:
             }
 
             & gh @editArgs
-            gh release upload $tag $installerPath --repo $repo --clobber
+            gh release upload $tag $installerPath $checksumPath --repo $repo --clobber
           } else {
             $args = @(
               "release",
               "create",
               $tag,
               $installerPath,
+              $checksumPath,
               "--repo",
               $repo,
               "--target",

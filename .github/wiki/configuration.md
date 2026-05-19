@@ -25,12 +25,12 @@ IGDB credentials are mandatory. You can configure them in two ways:
 ### 1. UI Configuration (Recommended)
 
 - **Where:** Settings Page → IGDB API
-- **Behavior:** Credentials entered here are stored securely in the database.
+- **Behavior:** Credentials entered here are stored in the Questarr data database and are write-only in the UI.
 - **Precedence:** Settings configured in the UI **override** any environment variables. This allows you to update keys without restarting the container.
 
 ### 2. Environment Variables (not recommended)
 
-- **Where:** `.env` file or Docker environment variables (`IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET`).
+- **Where:** `.env`, service environment, or Windows service environment variables (`IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET`).
 - **Behavior:** Used as a fallback if no credentials are configured in the database.
 - **Status:** The Settings page will show a blue "Environment Variable" badge if these are active.
 
@@ -58,6 +58,7 @@ Connect clients to automate downloads.
    - **Port**: Web UI port (default: qBittorrent=8080, Transmission=9091)
    - **Username/Password**: If authentication is enabled
    - **Category/Label**: Optional category for organization
+   - **Allow self-signed certificate**: Optional, only for HTTPS downloaders you control on your LAN
    - **Eventual other settings depending on the downloader**
 4. Click "Test Connection"
 5. Save

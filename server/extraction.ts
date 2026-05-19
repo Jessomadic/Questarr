@@ -296,12 +296,84 @@ async function extractArchiveLayers({
   });
 }
 
-function runSevenZipExtract(
+async function validateArchiveContents(
+  sevenZipPath: string,
+  candidate: ArchiveCandidate
+): Promise<{ success: true } | { success: false; message: string; stderr: string }> {
+  const result = await runSevenZipList(sevenZipPath, candidate.path);
+  if (!result.success) return result;
+
+  for (const entryPath of result.paths) {
+    if (!entryPath || entryPath === candidate.name) continue;
+    if (
+      entryPath.includes("\0") ||
+      path.isAbsolute(entryPath) ||
+      /^[a-zA-Z]:[\\/]/.test(entryPath) ||
+      entryPath.split(/[\\/]+/).includes("..")
+    ) {
+      return {
+        success: false,
+        stderr: "",
+        message: `Archive contains an unsafe path: ${entryPath}`,
+      };
+    }
+  }
+
+  return { success: true };
+}
+
+function runSevenZipList(
+  sevenZipPath: string,
+  archivePath: string
+): Promise<
+  { success: true; paths: string[] } | { success: false; stderr: string; message: string }
+> {
+  return new Promise((resolve) => {
+    const child = spawn(sevenZipPath, ["l", "-slt", archivePath], {
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString();
+      if (stdout.length > 200000) stdout = stdout.slice(-200000);
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString();
+      if (stderr.length > 4000) stderr = stderr.slice(-4000);
+    });
+    child.on("error", (error) => {
+      resolve({ success: false, stderr, message: error.message });
+    });
+    child.on("exit", (code) => {
+      if (code === 0) {
+        const paths = stdout
+          .split(/\r?\n/)
+          .filter((line) => line.startsWith("Path = "))
+          .map((line) => line.slice("Path = ".length).trim());
+        resolve({ success: true, paths });
+        return;
+      }
+      resolve({
+        success: false,
+        stderr,
+        message: stderr.trim() || `7za list exited with code ${code ?? "unknown"}.`,
+      });
+    });
+  });
+}
+
+async function runSevenZipExtract(
   sevenZipPath: string,
   candidate: ArchiveCandidate
 ): Promise<
   { success: true } | { success: false; code?: number | null; stderr: string; message: string }
 > {
+  const validation = await validateArchiveContents(sevenZipPath, candidate);
+  if (!validation.success) return validation;
+
   return new Promise((resolve) => {
     const child = spawn(
       sevenZipPath,
