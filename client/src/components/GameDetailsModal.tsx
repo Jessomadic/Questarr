@@ -1,4 +1,4 @@
-import React, { useState, useEffect, lazy, Suspense } from "react";
+import React, { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
@@ -54,10 +54,9 @@ import { useToast } from "@/hooks/use-toast";
 import { useHiddenMutation } from "@/hooks/use-hidden-mutation";
 import { type Game, type GameDownload } from "@shared/schema";
 import StatusBadge from "./StatusBadge";
+import GameDownloadDialog from "./GameDownloadDialog";
 import { apiRequest } from "@/lib/queryClient";
 import { cn, safeUrl, formatBytes, isDiscoveryId } from "@/lib/utils";
-
-const GameDownloadDialog = lazy(() => import("./GameDownloadDialog"));
 
 interface GameDetailsModalProps {
   game: Game | null;
@@ -1206,9 +1205,7 @@ export default function GameDetailsModal({ game, open, onOpenChange }: GameDetai
       )}
 
       {downloadOpen && (
-        <Suspense fallback={null}>
-          <GameDownloadDialog game={game} open={downloadOpen} onOpenChange={setDownloadOpen} />
-        </Suspense>
+        <GameDownloadDialog game={game} open={downloadOpen} onOpenChange={setDownloadOpen} />
       )}
     </>
   );
