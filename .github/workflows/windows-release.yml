@@ -298,7 +298,7 @@ jobs:
           & release/payload/bin/node.exe --check release/payload/dist/server/index.js
 
       - name: Upload Windows installer artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: QuestarrSetup-${{ steps.meta.outputs.version }}-windows-x64
           path: |
