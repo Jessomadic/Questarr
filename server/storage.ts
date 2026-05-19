@@ -696,6 +696,7 @@ export class MemStorage implements IStorage {
       label: insertDownloader.label ?? "Questarr",
       addStopped: insertDownloader.addStopped ?? false,
       removeCompleted: insertDownloader.removeCompleted ?? false,
+      allowSelfSignedCertificate: insertDownloader.allowSelfSignedCertificate ?? false,
       postImportCategory: insertDownloader.postImportCategory ?? null,
       settings: insertDownloader.settings ?? null,
       createdAt: new Date(),

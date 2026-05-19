@@ -74,6 +74,9 @@ const REPAIRS_V1_3_0: Record<string, TableRepair> = {
       { name: "file_size", definition: "integer" },
     ],
   },
+  downloaders: {
+    columns: [{ name: "allow_self_signed_certificate", definition: "integer NOT NULL DEFAULT 0" }],
+  },
 };
 
 // New tables added in v1.3.0 that must exist (CREATE TABLE IF NOT EXISTS is safe).
@@ -170,6 +173,10 @@ async function repairSchemaForV1_3_0(): Promise<void> {
   db.transaction((tx) => {
     for (const [table, spec] of Object.entries(REPAIRS_V1_3_0)) {
       const rows = tx.all<{ name: string }>(sql.raw(`PRAGMA table_info(\`${table}\`)`));
+      if (rows.length === 0) {
+        logger.warn(`Schema repair: \`${table}\` does not exist yet, skipping column repair`);
+        continue;
+      }
       const existing = new Set(rows.map((r) => r.name));
 
       for (const col of spec.columns) {

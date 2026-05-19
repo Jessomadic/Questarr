@@ -40,7 +40,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest, clearSearchCache } from "@/lib/queryClient";
+import { apiRequest, authHeaders, clearSearchCache } from "@/lib/queryClient";
 import AutoDownloadRulesSettings from "@/components/AutoDownloadRulesSettings";
 import ReleaseScoringSettings from "@/components/ReleaseScoringSettings";
 import PasswordSettings from "@/components/PasswordSettings";
@@ -290,9 +290,8 @@ export default function SettingsPage() {
       const res = await fetch("/api/settings/ssl/upload", {
         method: "POST",
         body: formData,
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
+        headers: authHeaders("POST"),
+        credentials: "include",
       });
 
       if (!res.ok) {

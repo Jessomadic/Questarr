@@ -117,7 +117,7 @@ describe("AuthProvider /api/auth/me handling", () => {
     expect(meCalls).toBe(1);
   });
 
-  it("does not clear token and throws error on 500 server responses", async () => {
+  it("clears legacy token and throws error on 500 server responses", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/auth/status") {
@@ -146,11 +146,11 @@ describe("AuthProvider /api/auth/me handling", () => {
       expect(meCalls).toBeGreaterThan(0);
     });
 
-    // Token must not be cleared for server errors
-    expect(localStorage.getItem("token")).toBe("test-token");
+    // Legacy bearer tokens are always removed because auth now uses HttpOnly cookies.
+    expect(localStorage.getItem("token")).toBeNull();
   });
 
-  it("keeps stored token and retries on transient failures", async () => {
+  it("clears legacy token and retries on transient failures", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/auth/status") {
@@ -189,6 +189,6 @@ describe("AuthProvider /api/auth/me handling", () => {
       { timeout: 9000, interval: 100 }
     );
 
-    expect(localStorage.getItem("token")).toBe("test-token");
+    expect(localStorage.getItem("token")).toBeNull();
   }, 12000);
 });

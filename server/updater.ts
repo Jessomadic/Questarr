@@ -1,11 +1,14 @@
 import { spawn } from "child_process";
 import { promises as fs } from "fs";
+import crypto from "crypto";
 import path from "path";
 import semver from "semver";
 import { getInstalledVersion } from "./version.js";
+import { isPathInside } from "./security.js";
 
 const DEFAULT_UPDATE_REPO = "Jessomadic/Questarr";
 const INSTALLER_ASSET_PATTERN = /^QuestarrSetup-[\w.-]+-windows-x64\.exe$/i;
+const INSTALLER_SHA256_PATTERN = /^QuestarrSetup-[\w.-]+-windows-x64\.exe\.sha256$/i;
 const GITHUB_API_VERSION = "2022-11-28";
 
 export type UpdateChannel = "stable" | "prerelease";
@@ -14,6 +17,8 @@ export interface UpdateAsset {
   name: string;
   size: number;
   browserDownloadUrl: string;
+  sha256BrowserDownloadUrl: string | null;
+  sha256: string | null;
 }
 
 export interface UpdateRelease {
@@ -37,6 +42,9 @@ export interface UpdateCheckResult {
   updateAvailable: boolean;
   release: UpdateRelease | null;
   downloadedInstallerPath: string | null;
+  assetSha256: string | null;
+  sha256Verified: boolean;
+  verifiedAt: string | null;
   reason?: string;
 }
 
@@ -45,6 +53,9 @@ export interface UpdateDownloadResult {
   installerPath: string;
   fileName: string;
   sizeBytes: number;
+  sha256: string;
+  sha256Verified: true;
+  verifiedAt: string;
   release: UpdateRelease;
 }
 
@@ -81,7 +92,18 @@ interface UpdateRequest {
 }
 
 function getRepo(): string {
-  return process.env.QUESTARR_UPDATE_REPO?.trim() || DEFAULT_UPDATE_REPO;
+  const configured = process.env.QUESTARR_UPDATE_REPO?.trim();
+  if (!configured) return DEFAULT_UPDATE_REPO;
+  if (
+    configured !== DEFAULT_UPDATE_REPO &&
+    process.env.QUESTARR_ALLOW_CUSTOM_UPDATE_REPO !== "true"
+  ) {
+    throw new Error("Custom update repositories are disabled for security.");
+  }
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(configured)) {
+    throw new Error("Invalid update repository. Expected owner/name.");
+  }
+  return configured;
 }
 
 function getDataDir(): string {
@@ -139,6 +161,16 @@ function toRelease(release: GitHubRelease): UpdateRelease | null {
       const name = candidate.name ?? "";
       return INSTALLER_ASSET_PATTERN.test(name) && !!candidate.browser_download_url;
     }) ?? null;
+  const checksumAsset = asset
+    ? (release.assets?.find((candidate) => {
+        const name = candidate.name ?? "";
+        return (
+          INSTALLER_SHA256_PATTERN.test(name) &&
+          name.toLowerCase() === `${asset.name}.sha256`.toLowerCase() &&
+          !!candidate.browser_download_url
+        );
+      }) ?? null)
+    : null;
 
   return {
     tagName,
@@ -154,9 +186,45 @@ function toRelease(release: GitHubRelease): UpdateRelease | null {
           name: asset.name ?? "",
           size: asset.size ?? 0,
           browserDownloadUrl: asset.browser_download_url ?? "",
+          sha256BrowserDownloadUrl: checksumAsset?.browser_download_url ?? null,
+          sha256: null,
         }
       : null,
   };
+}
+
+function parseSha256(text: string, expectedFileName: string): string {
+  const firstLine =
+    text
+      .split(/\r?\n/)
+      .find((line) => line.trim().length > 0)
+      ?.trim() ?? "";
+  const match = firstLine.match(/^([a-f0-9]{64})(?:\s+[* ]?(.+))?$/i);
+  if (!match) throw new Error("Installer checksum file is invalid.");
+  const fileName = match[2]?.trim();
+  if (fileName && path.basename(fileName).toLowerCase() !== expectedFileName.toLowerCase()) {
+    throw new Error("Installer checksum does not belong to the selected asset.");
+  }
+  return match[1].toLowerCase();
+}
+
+async function fetchAssetSha256(asset: UpdateAsset): Promise<string> {
+  if (!asset.sha256BrowserDownloadUrl) {
+    throw new Error("The selected release is missing the required SHA256 checksum asset.");
+  }
+  const response = await fetch(asset.sha256BrowserDownloadUrl, {
+    headers: {
+      "User-Agent": `Questarr/${await getInstalledVersion()}`,
+    },
+  });
+  if (!response.ok) {
+    throw new Error(`Checksum download failed with ${response.status} ${response.statusText}`);
+  }
+  return parseSha256(await response.text(), asset.name);
+}
+
+function sha256(buffer: Buffer): string {
+  return crypto.createHash("sha256").update(buffer).digest("hex");
 }
 
 async function fetchGitHubReleases(): Promise<UpdateRelease[]> {
@@ -239,6 +307,19 @@ export async function checkForUpdate(request: UpdateRequest = {}): Promise<Updat
   const release = selectRelease(releases, channel, request.tagName);
   const downloadedInstallerPath = await findDownloadedInstaller(release?.asset?.name ?? null);
   const supported = process.platform === "win32";
+  let assetSha256: string | null = null;
+  let sha256Verified = false;
+  let verifiedAt: string | null = null;
+  if (release?.asset?.sha256BrowserDownloadUrl && downloadedInstallerPath) {
+    try {
+      assetSha256 = await fetchAssetSha256(release.asset);
+      const current = await fs.readFile(downloadedInstallerPath);
+      sha256Verified = sha256(current) === assetSha256;
+      verifiedAt = sha256Verified ? new Date().toISOString() : null;
+    } catch {
+      assetSha256 = null;
+    }
+  }
 
   return {
     currentVersion,
@@ -249,6 +330,9 @@ export async function checkForUpdate(request: UpdateRequest = {}): Promise<Updat
     updateAvailable: release ? isNewerVersion(release.version, currentVersion) : false,
     release,
     downloadedInstallerPath,
+    assetSha256,
+    sha256Verified,
+    verifiedAt,
     reason: supported
       ? undefined
       : "Silent updates are only supported by the Windows installer build.",
@@ -287,6 +371,11 @@ export async function downloadUpdate(request: UpdateRequest = {}): Promise<Updat
   const installerPath = path.join(updateDir, fileName);
   const tempPath = `${installerPath}.tmp`;
   const buffer = Buffer.from(await response.arrayBuffer());
+  const expectedSha256 = await fetchAssetSha256(release.asset);
+  const actualSha256 = sha256(buffer);
+  if (actualSha256 !== expectedSha256) {
+    throw new Error("Installer checksum verification failed.");
+  }
   if (buffer.byteLength === 0) {
     throw new Error("Installer download returned an empty file.");
   }
@@ -308,6 +397,9 @@ export async function downloadUpdate(request: UpdateRequest = {}): Promise<Updat
         version: release.version,
         prerelease: release.prerelease,
         installerPath,
+        installerSha256: actualSha256,
+        sha256Verified: true,
+        verifiedAt: new Date().toISOString(),
         downloadedAt: new Date().toISOString(),
       },
       null,
@@ -320,6 +412,9 @@ export async function downloadUpdate(request: UpdateRequest = {}): Promise<Updat
     installerPath,
     fileName,
     sizeBytes: buffer.byteLength,
+    sha256: actualSha256,
+    sha256Verified: true,
+    verifiedAt: new Date().toISOString(),
     release,
   };
 }
@@ -331,22 +426,36 @@ async function resolveInstallerForInstall(
   const installerPath = check.downloadedInstallerPath;
   if (check.release?.asset && installerPath) {
     const stats = await fs.stat(installerPath);
-    if (stats.size > 0 && check.release.asset.size > 0 && stats.size === check.release.asset.size) {
+    const expectedSha256 = await fetchAssetSha256(check.release.asset);
+    const actualSha256 = sha256(await fs.readFile(installerPath));
+    if (actualSha256 !== expectedSha256) {
+      await fs.rm(installerPath, { force: true });
+    } else if (
+      stats.size > 0 &&
+      check.release.asset.size > 0 &&
+      stats.size === check.release.asset.size
+    ) {
       return {
         downloaded: true,
         installerPath,
         fileName: check.release.asset.name,
         sizeBytes: stats.size,
+        sha256: actualSha256,
+        sha256Verified: true,
+        verifiedAt: new Date().toISOString(),
         release: check.release,
       };
     }
 
-    if (stats.size > 0 && check.release.asset.size === 0) {
+    if (actualSha256 === expectedSha256 && stats.size > 0 && check.release.asset.size === 0) {
       return {
         downloaded: true,
         installerPath,
         fileName: check.release.asset.name,
         sizeBytes: stats.size,
+        sha256: actualSha256,
+        sha256Verified: true,
+        verifiedAt: new Date().toISOString(),
         release: check.release,
       };
     }
@@ -374,6 +483,9 @@ async function writeInstallRequest(
         prerelease: download.release.prerelease,
         installerPath: download.installerPath,
         installerSizeBytes: download.sizeBytes,
+        installerSha256: download.sha256,
+        sha256Verified: download.sha256Verified,
+        verifiedAt: download.verifiedAt,
         args,
         requestedAt: new Date().toISOString(),
         status: "started",
@@ -543,7 +655,7 @@ export async function installUpdate(request: UpdateRequest = {}): Promise<Update
   const download = await resolveInstallerForInstall(request);
   const resolvedInstallerPath = path.resolve(download.installerPath);
   const resolvedUpdateDir = path.resolve(getUpdateDir());
-  if (!resolvedInstallerPath.startsWith(resolvedUpdateDir + path.sep)) {
+  if (!isPathInside(resolvedUpdateDir, resolvedInstallerPath)) {
     throw new Error("Refusing to run an installer outside the Questarr updates directory.");
   }
 

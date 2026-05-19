@@ -353,7 +353,7 @@ describe("API Routes - Extended Coverage", () => {
         expect(res.status).toBe(403);
       });
 
-      it("should create first user and return token", async () => {
+      it("should create first user and set auth cookies", async () => {
         vi.mocked(storage.countUsers).mockResolvedValue(0);
         vi.mocked(storage.registerSetupUser).mockResolvedValue({
           id: "user-1",
@@ -365,8 +365,9 @@ describe("API Routes - Extended Coverage", () => {
           .send({ username: "admin", password: "password123" });
 
         expect(res.status).toBe(200);
-        expect(res.body.token).toBe("mock-token");
+        expect(res.body.token).toBeUndefined();
         expect(res.body.user.username).toBe("admin");
+        expect(res.headers["set-cookie"]?.join(";")).toContain("questarr_auth=mock-token");
       });
 
       it("should return 400 for missing username", async () => {
@@ -944,7 +945,11 @@ describe("API Routes - Extended Coverage", () => {
 
         const response = await request(app).get("/api/indexers/idx-1");
         expect(response.status).toBe(200);
-        expect(response.body).toEqual(mockIndexer);
+        expect(response.body).toMatchObject({
+          ...mockIndexer,
+          apiKeyConfigured: false,
+        });
+        expect(response.body.apiKey).toBeUndefined();
       });
 
       it("should return 404 for missing indexer", async () => {
@@ -2139,22 +2144,23 @@ describe("API Routes - Extended Coverage", () => {
         expect(response.status).toBe(200);
         expect(response.body).toMatchObject({
           configured: true,
-          webhookUrl: "https://discord.com/api/webhooks/123/abc",
+          webhookUrlConfigured: true,
         });
+        expect(response.body.webhookUrl).toBeUndefined();
       });
 
       it("should return configured: false when webhook URL is empty", async () => {
         vi.mocked(storage.getSystemConfig).mockResolvedValue("");
         const response = await request(app).get("/api/settings/discord");
         expect(response.status).toBe(200);
-        expect(response.body).toEqual({ configured: false });
+        expect(response.body).toEqual({ configured: false, webhookUrlConfigured: false });
       });
 
       it("should return configured: false when webhook URL is null", async () => {
         vi.mocked(storage.getSystemConfig).mockResolvedValue(null);
         const response = await request(app).get("/api/settings/discord");
         expect(response.status).toBe(200);
-        expect(response.body).toEqual({ configured: false });
+        expect(response.body).toEqual({ configured: false, webhookUrlConfigured: false });
       });
 
       it("should return 500 on storage error", async () => {

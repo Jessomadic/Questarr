@@ -54,22 +54,20 @@ import { config as appConfig } from "./config.js";
 import { configLoader } from "./config-loader.js";
 import { prowlarrClient } from "./prowlarr.js";
 import { isSafeUrl, safeFetch } from "./ssrf.js";
-import {
-  hashPassword,
-  comparePassword,
-  generateToken,
-  authenticateToken,
-  optionalAuthenticateToken,
-} from "./auth.js";
+import { hashPassword, comparePassword, generateToken, authenticateToken } from "./auth.js";
 import { hltbClient } from "./hltb.js";
 import { nexusmodsClient } from "./nexusmods.js";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
 import os from "os";
-
-// Root directory for the file system browser; restrict browsing to this tree
-const FILE_BROWSER_ROOT = fs.realpathSync(process.cwd());
+import {
+  clearAuthCookies,
+  csrfProtection,
+  isPathInside,
+  redactSecretText,
+  setAuthCookies,
+} from "./security.js";
 
 // Configure multer for memory storage
 const upload = multer({
@@ -121,6 +119,58 @@ const updateRequestSchema = z.object({
   channel: z.enum(["stable", "prerelease"]).optional(),
   tagName: z.string().trim().min(1).max(128).optional(),
 });
+
+function getDataDir(): string {
+  return path.resolve(process.env.QUESTARR_DATA_DIR || path.join(process.cwd(), "data"));
+}
+
+function getBackupDir(): string {
+  return path.join(getDataDir(), "backups");
+}
+
+function getSafeFileBrowserRoots(): string[] {
+  const roots = [
+    process.env.QUESTARR_FILE_BROWSER_ROOT,
+    getDataDir(),
+    process.env.QUESTARR_INSTALL_DIR,
+  ]
+    .filter((root): root is string => !!root && root.trim().length > 0)
+    .map((root) => path.resolve(root));
+  return Array.from(new Set(roots));
+}
+
+async function isPathInSafeFileBrowserRoots(candidatePath: string): Promise<boolean> {
+  const resolvedCandidate = path.resolve(candidatePath);
+  for (const root of getSafeFileBrowserRoots()) {
+    try {
+      const realRoot = await fs.promises.realpath(root);
+      if (isPathInside(realRoot, resolvedCandidate)) return true;
+    } catch {
+      if (isPathInside(root, resolvedCandidate)) return true;
+    }
+  }
+  return false;
+}
+
+function redactIndexer(indexer: Indexer) {
+  return {
+    ...indexer,
+    apiKey: undefined,
+    apiKeyConfigured: Boolean(indexer.apiKey),
+  };
+}
+
+function redactDownloader(downloader: Downloader) {
+  return {
+    ...downloader,
+    password: undefined,
+    passwordConfigured: Boolean(downloader.password),
+  };
+}
+
+function redactDownloaders(downloaders: Downloader[]) {
+  return downloaders.map(redactDownloader);
+}
 
 const PUBLIC_API_ROUTES = new Set([
   "GET /auth/status",
@@ -317,12 +367,6 @@ function downloadStatusToActivityEventType(status: string): string {
   if (status === "failed" || status === "error") return "failed";
   if (status === "paused") return "paused";
   return "grabbed";
-}
-
-function redactSecretText(value: string): string {
-  return value
-    .replace(/(apikey|api[_-]?key|token|password|secret)(["'=:\s]+)([^"',\s]+)/gi, "$1$2[redacted]")
-    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "$1[redacted]");
 }
 
 function resolveDatabasePath(): string {
@@ -653,6 +697,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   );
 
   app.use("/api", requireAuthenticationForApi);
+  app.use("/api", csrfProtection);
 
   // Use Steam Routes
   app.use(steamRoutes);
@@ -736,7 +781,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       routesLogger.info({ username: trimmedUsername }, "Initial setup completed");
-      res.json({ token, user: { id: user.id, username: user.username } });
+      setAuthCookies(req, res, token);
+      res.json({ user: { id: user.id, username: user.username } });
     } catch (error) {
       routesLogger.error(
         {
@@ -782,12 +828,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     await storage.assignOrphanGamesToUser(user.id);
 
     const token = await generateToken(user);
-    res.json({ token, user: { id: user.id, username: user.username } });
+    setAuthCookies(req, res, token);
+    res.json({ user: { id: user.id, username: user.username } });
   });
 
   app.get("/api/auth/me", authenticateToken, (req, res) => {
     const user = req.user!;
     res.json({ id: user.id, username: user.username, steamId64: user.steamId64 });
+  });
+
+  app.post("/api/auth/logout", authenticateToken, (req, res) => {
+    clearAuthCookies(req, res);
+    res.json({ success: true });
   });
 
   app.patch("/api/auth/password", authenticateToken, sensitiveEndpointLimiter, async (req, res) => {
@@ -1032,9 +1084,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/system/backups", authenticateToken, async (_req, res) => {
     try {
-      const backupDir = path.resolve(process.cwd(), "backups");
+      const backupDir = getBackupDir();
       if (!fs.existsSync(backupDir)) {
-        return res.json({ items: [], total: 0, backupDir });
+        return res.json({ items: [], total: 0, backupDirConfigured: true });
       }
 
       const entries = await fs.promises.readdir(backupDir, { withFileTypes: true });
@@ -1046,7 +1098,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const stat = await fs.promises.stat(fullPath);
             return {
               name: entry.name,
-              path: fullPath,
               size: stat.size,
               createdAt: stat.birthtime,
             };
@@ -1054,7 +1105,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
 
       items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      res.json({ items, total: items.length, backupDir });
+      res.json({ items, total: items.length, backupDirConfigured: true });
     } catch (error) {
       routesLogger.error({ error }, "Failed to list backups");
       res.status(500).json({ error: "Failed to list backups" });
@@ -1067,7 +1118,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     sensitiveEndpointLimiter,
     async (_req, res) => {
       try {
-        const backupDir = path.resolve(process.cwd(), "backups");
+        const backupDir = getBackupDir();
         await fs.promises.mkdir(backupDir, { recursive: true });
 
         const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
@@ -1104,7 +1155,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const stat = await fs.promises.stat(backupPath);
         res.status(201).json({
           name: path.basename(backupPath),
-          path: backupPath,
           size: stat.size,
           createdAt: stat.birthtime,
         });
@@ -1222,21 +1272,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Security check for file paths
       if (certPath || keyPath) {
-        const normalizedRoot = FILE_BROWSER_ROOT.endsWith(path.sep)
-          ? FILE_BROWSER_ROOT
-          : FILE_BROWSER_ROOT + path.sep;
-
-        if (certPath) {
-          const resolvedCertPath = path.resolve(FILE_BROWSER_ROOT, certPath);
-          if (!resolvedCertPath.startsWith(normalizedRoot)) {
-            return res.status(403).json({ error: "Access to cert path is not allowed" });
-          }
+        if (certPath && !(await isPathInSafeFileBrowserRoots(certPath))) {
+          return res.status(403).json({ error: "Access to cert path is not allowed" });
         }
-        if (keyPath) {
-          const resolvedKeyPath = path.resolve(FILE_BROWSER_ROOT, keyPath);
-          if (!resolvedKeyPath.startsWith(normalizedRoot)) {
-            return res.status(403).json({ error: "Access to key path is not allowed" });
-          }
+        if (keyPath && !(await isPathInSafeFileBrowserRoots(keyPath))) {
+          return res.status(403).json({ error: "Access to key path is not allowed" });
         }
       }
 
@@ -1402,27 +1442,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     sensitiveEndpointLimiter,
     async (req, res) => {
       try {
-        // Treat the query path as relative to the FILE_BROWSER_ROOT
         const rawPath = req.query.path;
+        const rawRoot = req.query.root;
+        const roots = getSafeFileBrowserRoots();
+        const rootIndex =
+          typeof rawRoot === "string" && /^\d+$/.test(rawRoot) ? Number.parseInt(rawRoot, 10) : 0;
+        const rootPath = roots[rootIndex] ?? roots[0];
+        let realRoot: string;
+        try {
+          realRoot = await fs.promises.realpath(rootPath);
+        } catch (error) {
+          const fsError = error as NodeJS.ErrnoException;
+          if (fsError.code === "ENOENT") {
+            realRoot = path.resolve(rootPath);
+          } else {
+            throw error;
+          }
+        }
 
-        // Normalize and validate the user-controlled path input.
-        // Ensure we are working with a single string value to avoid
-        // type confusion when multiple "path" parameters are supplied.
         let queryPath: string;
         if (rawPath == null) {
           queryPath = ".";
         } else if (typeof rawPath === "string") {
           queryPath = rawPath;
         } else if (Array.isArray(rawPath) && typeof rawPath[0] === "string") {
-          // Use the first provided value if multiple are supplied
           queryPath = rawPath[0];
         } else {
           return res.status(400).json({ error: "Invalid path parameter" });
         }
 
-        // Basic validation of user-controlled path input before resolving.
-        // Disallow NUL bytes and absolute paths; traversal outside the root
-        // is prevented by the subsequent normalizedRoot checks.
         if (queryPath.includes("\0")) {
           return res.status(403).json({ error: "Access to this path is not allowed" });
         }
@@ -1430,14 +1478,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(403).json({ error: "Access to this path is not allowed" });
         }
 
-        // Resolve against the root and normalize
-        const resolvedPath = path.resolve(FILE_BROWSER_ROOT, queryPath);
-
-        const normalizedRoot = FILE_BROWSER_ROOT.endsWith(path.sep)
-          ? FILE_BROWSER_ROOT
-          : FILE_BROWSER_ROOT + path.sep;
-
-        if (resolvedPath !== FILE_BROWSER_ROOT && !resolvedPath.startsWith(normalizedRoot)) {
+        const resolvedPath = path.resolve(realRoot, queryPath);
+        if (!isPathInside(realRoot, resolvedPath)) {
           return res.status(403).json({ error: "Access to this path is not allowed" });
         }
 
@@ -1453,7 +1495,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           throw error;
         }
 
-        if (currentPath !== FILE_BROWSER_ROOT && !currentPath.startsWith(normalizedRoot)) {
+        if (!isPathInside(realRoot, currentPath)) {
           return res.status(403).json({ error: "Access to this path is not allowed" });
         }
 
@@ -1483,7 +1525,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               }
             }
 
-            const relativePath = path.relative(FILE_BROWSER_ROOT, fullPath);
+            const relativePath = path.relative(realRoot, fullPath);
 
             return {
               name: entry.name,
@@ -1502,11 +1544,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return a.isDirectory ? -1 : 1;
         });
         const parentPath = path.dirname(currentPath);
-        const parentRelativePath = path.relative(FILE_BROWSER_ROOT, parentPath);
+        const parentRelativePath = path.relative(realRoot, parentPath);
 
-        // Only return parent if it's different (not root)
         const parent =
-          parentPath !== currentPath
+          currentPath !== realRoot && isPathInside(realRoot, parentPath)
             ? {
                 name: "..",
                 path: parentRelativePath,
@@ -1514,11 +1555,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 size: 0,
               }
             : null;
-        const currentRelativePath = path.relative(FILE_BROWSER_ROOT, currentPath);
+        const currentRelativePath = path.relative(realRoot, currentPath);
 
         res.json({
           path: currentRelativePath,
           parent,
+          root: { index: rootIndex, path: realRoot },
+          roots: roots.map((root, index) => ({ index, path: root })),
           files,
         });
       } catch (error) {
@@ -2400,7 +2443,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/indexers", async (req, res) => {
     try {
       const indexers = await storage.getAllIndexers();
-      res.json(indexers);
+      res.json(indexers.map(redactIndexer));
     } catch (error) {
       routesLogger.error({ error }, "error fetching indexers");
       res.status(500).json({ error: "Failed to fetch indexers" });
@@ -2411,7 +2454,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/indexers/enabled", async (req, res) => {
     try {
       const indexers = await storage.getEnabledIndexers();
-      res.json(indexers);
+      res.json(indexers.map(redactIndexer));
     } catch (error) {
       routesLogger.error({ error }, "error fetching enabled indexers");
       res.status(500).json({ error: "Failed to fetch enabled indexers" });
@@ -2421,7 +2464,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Aggregated search across all enabled indexers
   app.get(
     "/api/indexers/search",
-    optionalAuthenticateToken,
     sanitizeIndexerSearchQuery,
     validateRequest,
     handleAggregatedIndexerSearch
@@ -2435,7 +2477,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!indexer) {
         return res.status(404).json({ error: "Indexer not found" });
       }
-      res.json(indexer);
+      res.json(redactIndexer(indexer));
     } catch (error) {
       routesLogger.error({ error }, "error fetching indexer");
       res.status(500).json({ error: "Failed to fetch indexer" });
@@ -2457,7 +2499,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
 
         const indexer = await storage.addIndexer(indexerData);
-        res.status(201).json(indexer);
+        res.status(201).json(redactIndexer(indexer));
       } catch (error) {
         if (error instanceof z.ZodError) {
           return res.status(400).json({ error: "Invalid indexer data", details: error.errors });
@@ -2487,7 +2529,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (!indexer) {
           return res.status(404).json({ error: "Indexer not found" });
         }
-        res.json(indexer);
+        res.json(redactIndexer(indexer));
       } catch (error) {
         routesLogger.error({ error }, "error updating indexer");
         res.status(500).json({ error: "Failed to update indexer" });
@@ -2516,7 +2558,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/downloaders", async (req, res) => {
     try {
       const downloaders = await storage.getAllDownloaders();
-      res.json(downloaders);
+      res.json(redactDownloaders(downloaders));
     } catch (error) {
       routesLogger.error({ error }, "error fetching downloaders");
       res.status(500).json({ error: "Failed to fetch downloaders" });
@@ -2527,7 +2569,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/downloaders/enabled", async (req, res) => {
     try {
       const downloaders = await storage.getEnabledDownloaders();
-      res.json(downloaders);
+      res.json(redactDownloaders(downloaders));
     } catch (error) {
       routesLogger.error({ error }, "error fetching enabled downloaders");
       res.status(500).json({ error: "Failed to fetch enabled downloaders" });
@@ -2596,7 +2638,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!downloader) {
         return res.status(404).json({ error: "Downloader not found" });
       }
-      res.json(downloader);
+      res.json(redactDownloader(downloader));
     } catch (error) {
       routesLogger.error({ error }, "error fetching downloader");
       res.status(500).json({ error: "Failed to fetch downloader" });
@@ -2618,7 +2660,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
 
         const downloader = await storage.addDownloader(downloaderData);
-        res.status(201).json(downloader);
+        res.status(201).json(redactDownloader(downloader));
       } catch (error) {
         if (error instanceof z.ZodError) {
           return res.status(400).json({ error: "Invalid downloader data", details: error.errors });
@@ -2648,7 +2690,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (!downloader) {
           return res.status(404).json({ error: "Downloader not found" });
         }
-        res.json(downloader);
+        res.json(redactDownloader(downloader));
       } catch (error) {
         routesLogger.error({ error }, "error updating downloader");
         res.status(500).json({ error: "Failed to update downloader" });
@@ -2676,7 +2718,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Search for games using configured indexers (alias for /api/indexers/search)
   app.get(
     "/api/search",
-    optionalAuthenticateToken,
     sanitizeIndexerSearchQuery,
     validateRequest,
     handleAggregatedIndexerSearch
@@ -2942,6 +2983,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         label,
         addStopped,
         removeCompleted,
+        allowSelfSignedCertificate,
         postImportCategory,
         settings,
       } = req.body;
@@ -2973,6 +3015,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         label: label || "Questarr",
         addStopped: addStopped ?? false,
         removeCompleted: removeCompleted ?? false,
+        allowSelfSignedCertificate: allowSelfSignedCertificate ?? false,
         postImportCategory: postImportCategory || null,
         settings: settings || null,
         createdAt: new Date(),
@@ -3805,7 +3848,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const webhookUrl = await storage.getSystemConfig("discord.webhookUrl");
       res.json({
         configured: !!(webhookUrl && webhookUrl.length > 0),
-        webhookUrl: webhookUrl || undefined,
+        webhookUrlConfigured: !!(webhookUrl && webhookUrl.length > 0),
       });
     } catch (error) {
       routesLogger.error({ error }, "Failed to fetch Discord settings");
@@ -4391,10 +4434,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         !webhookUrl.startsWith("https://discord.com/api/webhooks/") &&
         !webhookUrl.startsWith("https://discordapp.com/api/webhooks/")
       ) {
-        routesLogger.error(
-          { webhookUrl },
-          "Attempted to use an invalid Discord webhook URL for sharing."
-        );
+        routesLogger.error("Attempted to use an invalid Discord webhook URL for sharing.");
         return res.status(400).json({ error: "Invalid Discord webhook URL configured." });
       }
 
@@ -4419,7 +4459,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!discordRes.ok) {
         const errorText = await discordRes.text().catch(() => "Unknown Discord error");
         routesLogger.error(
-          { status: discordRes.status, error: errorText },
+          { status: discordRes.status, error: redactSecretText(errorText) },
           "Discord webhook request failed"
         );
         return res.status(502).json({ error: "Failed to post to Discord" });

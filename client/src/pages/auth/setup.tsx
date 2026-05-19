@@ -83,8 +83,7 @@ export default function SetupPage() {
       });
       return res.json();
     },
-    onSuccess: async (data) => {
-      localStorage.setItem("token", data.token);
+    onSuccess: async () => {
       await checkSetup();
       toast({ title: "Setup complete! Welcome." });
       // Force reload to pick up auth state or navigate

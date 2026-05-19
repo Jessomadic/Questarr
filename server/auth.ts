@@ -6,6 +6,7 @@ import { config } from "./config.js";
 import { type User } from "@shared/schema";
 import crypto from "crypto";
 import { logger } from "./logger.js";
+import { AUTH_COOKIE_NAME, getCookie } from "./security.js";
 
 const SALT_ROUNDS = 10;
 
@@ -81,19 +82,28 @@ export async function generateToken(user: User) {
   });
 }
 
+function getRequestToken(req: Request): { token: string | undefined; source: "cookie" | "bearer" } {
+  const authHeader = req.headers["authorization"];
+  const bearerToken = authHeader && authHeader.split(" ")[1];
+  if (bearerToken) return { token: bearerToken, source: "bearer" };
+  return { token: getCookie(req, AUTH_COOKIE_NAME), source: "cookie" };
+}
+
 /**
  * Optional authentication middleware. Sets req.user when a valid JWT is present
  * but never blocks the request — unauthenticated callers simply get no req.user.
  */
 export async function optionalAuthenticateToken(req: Request, _res: Response, next: NextFunction) {
-  const authHeader = req.headers["authorization"];
-  const token = authHeader && authHeader.split(" ")[1];
+  const { token, source } = getRequestToken(req);
   if (token) {
     try {
       const secret = await getJwtSecret();
       const payload = jwt.verify(token, secret) as { id: string; username: string };
       const user = await storage.getUser(payload.id);
-      if (user) req.user = user;
+      if (user) {
+        req.user = user;
+        req.authSource = source;
+      }
     } catch {
       // Invalid token — continue without user context
     }
@@ -107,8 +117,7 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
     return;
   }
 
-  const authHeader = req.headers["authorization"];
-  const token = authHeader && authHeader.split(" ")[1];
+  const { token, source } = getRequestToken(req);
 
   if (!token) {
     return res.status(401).json({ error: "Authentication required" });
@@ -124,6 +133,7 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
     }
 
     req.user = user;
+    req.authSource = source;
     next();
   } catch {
     return res.status(403).json({ error: "Invalid or expired token" });

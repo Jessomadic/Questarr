@@ -24,11 +24,14 @@ type FetchUserError = Error & { status?: number };
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(localStorage.getItem("token"));
   const [needsSetup, setNeedsSetup] = useState(false);
   const [location, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+
+  useEffect(() => {
+    localStorage.removeItem("token");
+  }, []);
 
   const {
     isLoading: isCheckingSetup,
@@ -57,23 +60,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [statusData]);
 
   const { isLoading: isFetchingUser, data: meData } = useQuery({
-    queryKey: ["/api/auth/me", token],
+    queryKey: ["/api/auth/me"],
     queryFn: async () => {
-      // Read token directly from localStorage for freshness
-      const currentToken = localStorage.getItem("token");
-      if (!currentToken) return null;
-
-      const res = await fetch("/api/auth/me", {
-        headers: { Authorization: `Bearer ${currentToken}` },
-      });
+      const res = await fetch("/api/auth/me", { credentials: "include" });
 
       if (res.ok) {
         return await res.json();
       }
 
       if (res.status === 401 || res.status === 403) {
-        localStorage.removeItem("token");
-        setToken(null);
         queryClient.clear();
         return null;
       }
@@ -84,7 +79,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       error.status = res.status;
       throw error;
     },
-    enabled: !!token,
     retry: (failureCount, error) => {
       const status = (error as FetchUserError).status;
       if (typeof status === "number") {
@@ -111,8 +105,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     mutationFn: async (credentials: { username: string; password: string }) => {
       const res = await apiRequest("POST", "/api/auth/login", credentials);
       const data = await res.json();
-      localStorage.setItem("token", data.token);
-      setToken(data.token);
       setUser(data.user);
     },
     onSuccess: () => {
@@ -133,8 +125,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
-    localStorage.removeItem("token");
-    setToken(null);
+    void apiRequest("POST", "/api/auth/logout").catch(() => undefined);
     setUser(null);
     queryClient.clear();
     setLocation("/login");

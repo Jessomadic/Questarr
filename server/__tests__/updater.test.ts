@@ -1,4 +1,5 @@
 import { promises as fs } from "fs";
+import crypto from "crypto";
 import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,9 +45,18 @@ function githubRelease(
             size: options.assetSize ?? 0,
             browser_download_url: `https://github.com/Jessomadic/Questarr/releases/download/${tagName}/${assetName}`,
           },
+          {
+            name: `${assetName}.sha256`,
+            size: 97,
+            browser_download_url: `https://github.com/Jessomadic/Questarr/releases/download/${tagName}/${assetName}.sha256`,
+          },
         ]
       : [],
   };
+}
+
+function sha256Line(data: string, fileName: string): string {
+  return `${crypto.createHash("sha256").update(data).digest("hex")}  ${fileName}`;
 }
 
 function mockJsonResponse(data: unknown): Response {
@@ -65,6 +75,15 @@ function mockBinaryResponse(data: string): Response {
     status: 200,
     statusText: "OK",
     arrayBuffer: async () => bytes.buffer,
+  } as Response;
+}
+
+function mockTextResponse(data: string): Response {
+  return {
+    ok: true,
+    status: 200,
+    statusText: "OK",
+    text: async () => data,
   } as Response;
 }
 
@@ -178,7 +197,10 @@ describe("updater", () => {
     global.fetch = vi
       .fn()
       .mockResolvedValueOnce(mockJsonResponse([githubRelease("v1.3.1")]))
-      .mockResolvedValueOnce(mockBinaryResponse("installer-bytes"));
+      .mockResolvedValueOnce(mockBinaryResponse("installer-bytes"))
+      .mockResolvedValueOnce(
+        mockTextResponse(sha256Line("installer-bytes", "QuestarrSetup-1.3.1-windows-x64.exe"))
+      );
 
     const result = await downloadUpdate({ channel: "stable" });
 
@@ -194,7 +216,10 @@ describe("updater", () => {
     global.fetch = vi
       .fn()
       .mockResolvedValueOnce(mockJsonResponse([githubRelease("v1.3.1", { assetSize: 999 })]))
-      .mockResolvedValueOnce(mockBinaryResponse("installer-bytes"));
+      .mockResolvedValueOnce(mockBinaryResponse("installer-bytes"))
+      .mockResolvedValueOnce(
+        mockTextResponse(sha256Line("installer-bytes", "QuestarrSetup-1.3.1-windows-x64.exe"))
+      );
 
     await expect(downloadUpdate({ channel: "stable" })).rejects.toThrow(
       "Installer download size mismatch"
@@ -223,7 +248,12 @@ describe("updater", () => {
           githubRelease("v1.3.1"),
         ])
       )
-      .mockResolvedValueOnce(mockBinaryResponse("installer-bytes"));
+      .mockResolvedValueOnce(mockBinaryResponse("installer-bytes"))
+      .mockResolvedValueOnce(
+        mockTextResponse(
+          sha256Line("installer-bytes", "QuestarrSetup-1.4.0-beta.1-windows-x64.exe")
+        )
+      );
 
     const result = await installUpdate({ channel: "prerelease" });
 

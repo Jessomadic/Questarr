@@ -96,9 +96,11 @@ describe("Path Traversal Vulnerability in Routes", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.QUESTARR_FILE_BROWSER_ROOT = process.cwd();
   });
 
   afterEach(() => {
+    delete process.env.QUESTARR_FILE_BROWSER_ROOT;
     vi.resetModules();
   });
 

@@ -17,7 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { type Game, type InsertGame, type Config } from "@shared/schema";
 import { mapGameToInsertGame } from "@/lib/utils";
 import { Link } from "wouter";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, authHeaders } from "@/lib/queryClient";
 import { getAddGamePendingQuery, clearAddGamePendingQuery } from "@/lib/add-game-store";
 
 interface SearchResult extends Game {
@@ -70,14 +70,9 @@ export default function AddGameModal({ children, initialQuery }: AddGameModalPro
     queryKey: ["/api/igdb/search", debouncedQuery],
     queryFn: async () => {
       if (!debouncedQuery.trim()) return [];
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch(
         `/api/igdb/search?q=${encodeURIComponent(debouncedQuery)}&limit=10`,
-        { headers }
+        { headers: authHeaders("GET"), credentials: "include" }
       );
       if (!response.ok) throw new Error("Search failed");
       return response.json();
@@ -94,15 +89,11 @@ export default function AddGameModal({ children, initialQuery }: AddGameModalPro
   // Add game mutation
   const addGameMutation = useMutation({
     mutationFn: async (gameData: InsertGame) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch("/api/games", {
         method: "POST",
-        headers,
+        headers: authHeaders("POST", gameData),
         body: JSON.stringify(gameData),
+        credentials: "include",
       });
       if (!response.ok) {
         const error = await response.json();

@@ -3335,9 +3335,12 @@ export class SABnzbdClient implements DownloaderClient {
           (error.cause as { code: string })?.code === "CERT_HAS_EXPIRED");
 
       if (isSslError) {
+        if (!this.downloader.allowSelfSignedCertificate) {
+          throw error;
+        }
         downloadersLogger.debug(
-          { url },
-          "SSL verification failed, retrying with insecure connection"
+          { downloaderId: this.downloader.id },
+          "SSL verification failed; retrying because self-signed certificates are explicitly allowed"
         );
         return this.fetchInsecure(url, options);
       }

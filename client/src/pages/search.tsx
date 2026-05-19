@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useDebounce } from "@/hooks/use-debounce";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, authHeaders } from "@/lib/queryClient";
 import { formatBytes, formatAge, isUsenetItem, getDownloadTypeColor } from "@/lib/downloads-utils";
 import { cleanReleaseName } from "@shared/title-utils";
 import type { ReleaseDecision } from "@shared/release-profiles";
@@ -191,22 +191,19 @@ export default function SearchPage() {
 
   const downloadMutation = useMutation({
     mutationFn: async (data: { download: DownloadItem; formData: DownloadForm }) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
+      const body = {
+        url: data.download.link,
+        title: data.download.title,
+        category: data.formData.category || undefined,
+        downloadPath: data.formData.downloadPath,
+        priority: data.formData.priority,
+        downloadType: isUsenetItem(data.download) ? "usenet" : "torrent",
+      };
       const response = await fetch(`/api/downloaders/${data.formData.downloaderId}/downloads`, {
         method: "POST",
-        headers,
-        body: JSON.stringify({
-          url: data.download.link,
-          title: data.download.title,
-          category: data.formData.category || undefined,
-          downloadPath: data.formData.downloadPath,
-          priority: data.formData.priority,
-          downloadType: isUsenetItem(data.download) ? "usenet" : "torrent",
-        }),
+        headers: authHeaders("POST", body),
+        body: JSON.stringify(body),
+        credentials: "include",
       });
       if (!response.ok) throw new Error("Failed to add download");
       return response.json();

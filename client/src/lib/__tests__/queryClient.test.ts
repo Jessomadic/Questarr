@@ -5,6 +5,7 @@ import { ApiError, apiRequest, clearSearchCache, getQueryFn, queryClient } from 
 describe("queryClient utilities", () => {
   beforeEach(() => {
     localStorage.clear();
+    document.cookie = "questarr_csrf=; Max-Age=0; path=/";
     queryClient.clear();
     vi.restoreAllMocks();
   });
@@ -23,8 +24,8 @@ describe("queryClient utilities", () => {
     expect(err.data).toEqual({ reason: "invalid" });
   });
 
-  it("apiRequest sends JSON body and authorization when token is present", async () => {
-    localStorage.setItem("token", "jwt-token");
+  it("apiRequest sends JSON body, cookies, and CSRF token for state changes", async () => {
+    document.cookie = "questarr_csrf=csrf-token; path=/";
 
     const response = new Response(JSON.stringify({ ok: true }), { status: 200 });
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
@@ -36,7 +37,7 @@ describe("queryClient utilities", () => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: "Bearer jwt-token",
+        "X-CSRF-Token": "csrf-token",
       },
       body: JSON.stringify({ hello: "world" }),
       credentials: "include",
@@ -134,9 +135,7 @@ describe("queryClient utilities", () => {
     });
   });
 
-  it("getQueryFn joins query keys and includes auth header", async () => {
-    localStorage.setItem("token", "jwt-token");
-
+  it("getQueryFn joins query keys and includes cookies", async () => {
     const response = new Response(JSON.stringify({ id: 1 }), { status: 200 });
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
 
@@ -145,9 +144,7 @@ describe("queryClient utilities", () => {
 
     expect(result).toEqual({ id: 1 });
     expect(fetchMock).toHaveBeenCalledWith("/api/games/1", {
-      headers: {
-        Authorization: "Bearer jwt-token",
-      },
+      headers: {},
       credentials: "include",
     });
   });

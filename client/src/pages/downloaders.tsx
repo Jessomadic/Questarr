@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, authHeaders } from "@/lib/queryClient";
 import { asZodType, cn, compareEnabledPriorityName } from "@/lib/utils";
 import { Plus, Edit, Trash2, Check, X, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -125,15 +125,11 @@ export default function DownloadersPage() {
 
   const addMutation = useMutation({
     mutationFn: async (data: InsertDownloader) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch("/api/downloaders", {
         method: "POST",
-        headers,
+        headers: authHeaders("POST", data),
         body: JSON.stringify(data),
+        credentials: "include",
       });
       if (!response.ok) throw new Error("Failed to add downloader");
       return response.json();
@@ -151,15 +147,11 @@ export default function DownloadersPage() {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<InsertDownloader> }) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch(`/api/downloaders/${id}`, {
         method: "PATCH",
-        headers,
+        headers: authHeaders("PATCH", data),
         body: JSON.stringify(data),
+        credentials: "include",
       });
       if (!response.ok) throw new Error("Failed to update downloader");
       return response.json();
@@ -177,14 +169,10 @@ export default function DownloadersPage() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch(`/api/downloaders/${id}`, {
         method: "DELETE",
-        headers,
+        headers: authHeaders("DELETE"),
+        credentials: "include",
       });
       if (!response.ok) throw new Error("Failed to delete downloader");
     },
@@ -199,15 +187,11 @@ export default function DownloadersPage() {
 
   const toggleEnabledMutation = useMutation({
     mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch(`/api/downloaders/${id}`, {
         method: "PATCH",
-        headers,
+        headers: authHeaders("PATCH", { enabled }),
         body: JSON.stringify({ enabled }),
+        credentials: "include",
       });
       if (!response.ok) throw new Error("Failed to toggle downloader");
       return response.json();
@@ -219,15 +203,11 @@ export default function DownloadersPage() {
 
   const updatePriorityMutation = useMutation({
     mutationFn: async ({ id, priority }: { id: string; priority: number }) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch(`/api/downloaders/${id}`, {
         method: "PATCH",
-        headers,
+        headers: authHeaders("PATCH", { priority }),
         body: JSON.stringify({ priority }),
+        credentials: "include",
       });
       if (!response.ok) throw new Error("Failed to update priority");
       return response.json();
@@ -239,16 +219,12 @@ export default function DownloadersPage() {
 
   const testConnectionMutation = useMutation({
     mutationFn: async (data: { id?: string; formData?: InsertDownloader }) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       if (data.id) {
         // Test existing downloader by ID
         const response = await fetch(`/api/downloaders/${data.id}/test`, {
           method: "POST",
-          headers,
+          headers: authHeaders("POST"),
+          credentials: "include",
         });
         if (!response.ok) {
           const error = await response.json();
@@ -259,8 +235,9 @@ export default function DownloadersPage() {
         // Test with form data (new downloader)
         const response = await fetch(`/api/downloaders/test`, {
           method: "POST",
-          headers,
+          headers: authHeaders("POST", data.formData),
           body: JSON.stringify(data.formData),
+          credentials: "include",
         });
         if (!response.ok) {
           const error = await response.json();
@@ -310,6 +287,7 @@ export default function DownloadersPage() {
       category: "games",
       addStopped: false,
       removeCompleted: false,
+      allowSelfSignedCertificate: false,
       postImportCategory: "",
       settings: "",
     },
@@ -340,6 +318,7 @@ export default function DownloadersPage() {
       category: downloader.category ?? "games",
       addStopped: downloader.addStopped ?? false,
       removeCompleted: downloader.removeCompleted ?? false,
+      allowSelfSignedCertificate: downloader.allowSelfSignedCertificate ?? false,
       postImportCategory: downloader.postImportCategory ?? "",
       settings: downloader.settings ?? "",
     });
@@ -363,6 +342,7 @@ export default function DownloadersPage() {
       category: "games",
       addStopped: false,
       removeCompleted: false,
+      allowSelfSignedCertificate: false,
       postImportCategory: "",
       settings: "",
     });
@@ -911,6 +891,31 @@ export default function DownloadersPage() {
                                 checked={!!field.value}
                                 onCheckedChange={field.onChange}
                                 data-testid="checkbox-downloader-usessl"
+                              />
+                            </FormControl>
+                          </FormItem>
+                        )}
+                      />
+                    )}
+                    {form.watch("useSsl") && (
+                      <FormField
+                        control={form.control}
+                        name="allowSelfSignedCertificate"
+                        render={({ field }) => (
+                          <FormItem className="flex flex-row items-center justify-between rounded-lg border p-2 bg-background">
+                            <div className="space-y-0">
+                              <FormLabel className="text-sm">
+                                Allow Self-Signed Certificate
+                              </FormLabel>
+                              <FormDescription className="text-xs">
+                                Only enable for downloaders you control on your LAN.
+                              </FormDescription>
+                            </div>
+                            <FormControl>
+                              <Checkbox
+                                checked={!!field.value}
+                                onCheckedChange={field.onChange}
+                                data-testid="checkbox-downloader-self-signed"
                               />
                             </FormControl>
                           </FormItem>

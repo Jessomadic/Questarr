@@ -1,4 +1,5 @@
 import pino from "pino";
+import { redactSecrets } from "./security.js";
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -26,9 +27,15 @@ const transport = pino.transport({
 
 export const logger = pino(
   {
-    level: process.env.LOG_LEVEL || "debug",
+    level: process.env.LOG_LEVEL || (isProduction ? "info" : "debug"),
     timestamp: pino.stdTimeFunctions.isoTime,
     base: undefined,
+    hooks: {
+      logMethod(args, method) {
+        const redactedArgs = args.map((arg) => redactSecrets(arg)) as Parameters<typeof method>;
+        method.apply(this, redactedArgs);
+      },
+    },
   },
   transport
 );

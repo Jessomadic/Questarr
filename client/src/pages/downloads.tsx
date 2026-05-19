@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, authHeaders } from "@/lib/queryClient";
 import {
   formatBytes,
   formatSpeed,
@@ -227,16 +227,12 @@ export default function Downloads() {
       downloaderId: string;
       downloadId: string;
     }) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch(
         `/api/downloaders/${downloaderId}/downloads/${downloadId}/pause`,
         {
           method: "POST",
-          headers,
+          headers: authHeaders("POST"),
+          credentials: "include",
         }
       );
       if (!response.ok) throw new Error("Failed to pause download");
@@ -263,16 +259,12 @@ export default function Downloads() {
       downloaderId: string;
       downloadId: string;
     }) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch(
         `/api/downloaders/${downloaderId}/downloads/${downloadId}/resume`,
         {
           method: "POST",
-          headers,
+          headers: authHeaders("POST"),
+          credentials: "include",
         }
       );
       if (!response.ok) throw new Error("Failed to resume download");
@@ -301,16 +293,12 @@ export default function Downloads() {
       downloadId: string;
       deleteFiles: boolean;
     }) => {
-      const token = localStorage.getItem("token");
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
       const response = await fetch(
         `/api/downloaders/${downloaderId}/downloads/${downloadId}?deleteFiles=${deleteFiles}`,
         {
           method: "DELETE",
-          headers,
+          headers: authHeaders("DELETE"),
+          credentials: "include",
         }
       );
       if (!response.ok) throw new Error("Failed to remove download");
@@ -341,9 +329,8 @@ export default function Downloads() {
         `/api/downloaders/${downloaderId}/downloads/${downloadId}/extract`,
         {
           method: "POST",
-          headers: localStorage.getItem("token")
-            ? { Authorization: `Bearer ${localStorage.getItem("token")}` }
-            : undefined,
+          headers: authHeaders("POST"),
+          credentials: "include",
         }
       );
       if (!response.ok) {
