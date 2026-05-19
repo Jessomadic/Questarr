@@ -61,6 +61,54 @@ describe("archive extraction detection", () => {
 
   it.each([
     {
+      name: "7z split volumes",
+      files: ["archive.7z.001", "archive.7z.002", "archive.7z.003"],
+      expected: "archive.7z.001",
+    },
+    {
+      name: "generic split volumes",
+      files: ["payload.001", "payload.002", "payload.003"],
+      expected: "payload.001",
+    },
+    {
+      name: "split zip volumes",
+      files: ["installer.z01", "installer.z02", "installer.zip"],
+      expected: "installer.zip",
+    },
+    {
+      name: "split zipx volumes",
+      files: ["package.zx01", "package.zx02", "package.zipx"],
+      expected: "package.zipx",
+    },
+    {
+      name: "cabinet archives",
+      files: ["data1.cab"],
+      expected: "data1.cab",
+    },
+    {
+      name: "compressed tar archives",
+      files: ["payload.tar.gz"],
+      expected: "payload.tar.gz",
+    },
+    {
+      name: "disk image layers",
+      files: ["setup.img"],
+      expected: "setup.img",
+    },
+  ])("detects $name", async ({ files, expected }) => {
+    const tempDir = await makeTempDir();
+    for (const fileName of files) {
+      await writeFile(path.join(tempDir, fileName), 10);
+    }
+
+    const info = await getArchiveExtractionInfo(tempDir);
+
+    expect(info?.state).toBe("needed");
+    expect(info?.archiveName).toBe(expected);
+  });
+
+  it.each([
+    {
       folderName: "Scene.Release-GROUP",
       archiveName: "group-scene.release.iso",
     },

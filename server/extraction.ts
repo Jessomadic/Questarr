@@ -6,15 +6,20 @@ import { downloadersLogger } from "./logger.js";
 import type { DownloadExtractionInfo } from "../shared/schema.js";
 
 const require = createRequire(import.meta.url);
-const sevenZipBin = require("7zip-bin") as { path7za?: string };
+const sevenZipBin = require("7zip-bin-full") as { path7z?: string };
 
 const ARCHIVE_EXTENSIONS = [
   ".tar",
   ".zip",
+  ".zipx",
   ".7z",
   ".rar",
   ".001",
   ".iso",
+  ".img",
+  ".dmg",
+  ".cab",
+  ".ova",
   ".tar.gz",
   ".tgz",
   ".tar.bz2",
@@ -37,20 +42,37 @@ interface ArchiveCandidate {
 function isArchiveName(fileName: string): boolean {
   const lowerName = fileName.toLowerCase();
   if (/\.(r\d{2}|[s-z]\d{2})$/i.test(lowerName)) return false;
+  if (/\.z\d{2}$/i.test(lowerName)) return false;
+  if (/\.zx\d{2}$/i.test(lowerName)) return false;
   if (/\.part(?!0*1\.)\d+\.rar$/i.test(lowerName)) return false;
   if (/\.part0*1\.rar$/i.test(lowerName)) return true;
+  if (/\.(7z|zip|zipx)\.(?!0*1$)\d{3}$/i.test(lowerName)) return false;
   return ARCHIVE_EXTENSIONS.some((extension) => lowerName.endsWith(extension));
 }
 
 function getArchivePriority(fileName: string): number {
   const lowerName = fileName.toLowerCase();
   if (lowerName.endsWith(".rar") || /\.part0*1\.rar$/i.test(lowerName)) return 0;
-  if (lowerName.endsWith(".001")) return 1;
+  if (/\.(7z|zip|zipx)\.0*1$/i.test(lowerName) || lowerName.endsWith(".001")) return 1;
   if (lowerName.endsWith(".7z")) return 2;
   if (lowerName.endsWith(".zip")) return 3;
-  if (lowerName.endsWith(".tar")) return 4;
-  if (lowerName.endsWith(".iso")) return 5;
-  return 5;
+  if (lowerName.endsWith(".zipx")) return 3;
+  if (lowerName.endsWith(".cab")) return 4;
+  if (lowerName.endsWith(".tar") || lowerName.endsWith(".ova")) return 5;
+  if (
+    lowerName.endsWith(".tar.gz") ||
+    lowerName.endsWith(".tgz") ||
+    lowerName.endsWith(".tar.bz2") ||
+    lowerName.endsWith(".tbz2") ||
+    lowerName.endsWith(".tar.xz") ||
+    lowerName.endsWith(".txz")
+  ) {
+    return 5;
+  }
+  if (lowerName.endsWith(".iso") || lowerName.endsWith(".img") || lowerName.endsWith(".dmg")) {
+    return 6;
+  }
+  return 7;
 }
 
 function normalizeArchivePath(archivePath: string): string {
@@ -158,9 +180,9 @@ export async function startArchiveExtraction(
     return runningExtractions.get(extractionId)!;
   }
 
-  const sevenZipPath = sevenZipBin.path7za;
+  const sevenZipPath = sevenZipBin.path7z;
   if (!sevenZipPath) {
-    return { state: "error", message: "Bundled 7za executable was not found." };
+    return { state: "error", message: "Bundled 7-Zip executable was not found." };
   }
 
   const candidate = await findArchiveCandidate(completedPath);
