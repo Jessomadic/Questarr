@@ -289,11 +289,16 @@ export async function searchReleases(
     limit: String(limit),
   });
   const url = `${base}/v2/search/releases.json?${params}`;
+  // This lookup runs on the search hot path before any indexer is queried
+  // (its results feed indexer query construction), so an unbounded hang
+  // would stall the whole search. Use a generous cap that only trips on a
+  // true hang; callers degrade gracefully to empty results on failure.
   const res = await safeFetch(url, {
     headers: {
       Accept: "application/json",
       "User-Agent": "Questarr/1.1.0",
     },
+    signal: AbortSignal.timeout(24000),
   });
 
   if (res.status === 429) {

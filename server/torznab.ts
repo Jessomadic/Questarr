@@ -78,7 +78,11 @@ export class TorznabClient {
         headers: {
           "User-Agent": "Questarr/1.0",
         },
-        signal: AbortSignal.timeout(30000),
+        // Search is aggregated across all indexers with Promise.all, so the
+        // whole response waits for the slowest one. Trim the per-indexer
+        // search cap modestly (30s -> 24s) so a dead indexer stalls the
+        // aggregate less, without cutting off slow-but-valid responses.
+        signal: AbortSignal.timeout(24000),
       });
 
       if (!response.ok) {
