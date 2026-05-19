@@ -82,6 +82,34 @@ jobs:
       - name: Prune development dependencies
         run: npm prune --omit=dev
 
+      - name: Strip non-Windows-x64 7-Zip binaries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = "node_modules/7zip-bin-full"
+          if (-not (Test-Path $root)) {
+            Write-Host "7zip-bin-full not present; nothing to strip."
+            return
+          }
+
+          foreach ($platform in @("mac", "linux")) {
+            $dir = Join-Path $root $platform
+            if (Test-Path $dir) {
+              Remove-Item -Recurse -Force $dir
+            }
+          }
+
+          $winDir = Join-Path $root "win"
+          if (Test-Path $winDir) {
+            Get-ChildItem -LiteralPath $winDir -Directory |
+              Where-Object { $_.Name -ne "x64" } |
+              Remove-Item -Recurse -Force
+          }
+
+          if (-not (Test-Path (Join-Path $winDir "x64"))) {
+            throw "Expected 7zip-bin-full/win/x64 to remain after pruning"
+          }
+
       - name: Resolve release metadata
         id: meta
         shell: pwsh
