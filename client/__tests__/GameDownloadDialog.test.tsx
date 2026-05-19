@@ -425,7 +425,7 @@ describe("GameDownloadDialog", () => {
     );
   });
 
-  it("shows bundle dialog when clicking a main item that has updates available", async () => {
+  it("hides updates in Download Game mode and downloads directly without a bundle prompt", async () => {
     const mainItem = makeTorrentItem({
       guid: "main-1",
       title: "Test Game SKIDROW",
@@ -454,12 +454,19 @@ describe("GameDownloadDialog", () => {
       { timeout: 3000 }
     );
 
+    // Updates are moved to the dedicated "Download Updates" flow — the update
+    // release must not appear in the default (game) mode list.
+    expect(screen.queryByText("Test Game Update")).not.toBeInTheDocument();
+
     const downloadButtons = screen.getAllByTestId("icon-download");
     fireEvent.click(downloadButtons[0].closest("button")!);
 
     await waitFor(() => {
-      expect(screen.getByText("Download with Updates?")).toBeInTheDocument();
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: expect.stringContaining("download(s) sent") })
+      );
     });
+    expect(screen.queryByText("Download with Updates?")).not.toBeInTheDocument();
   });
 
   const skidrowItem = makeTorrentItem({

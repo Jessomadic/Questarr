@@ -2887,6 +2887,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
 
         try {
+          // Skip games whose cached search results are still fresh (within
+          // the 24h TTL) unless the caller forced a refresh. This is the same
+          // cache key runAggregatedIndexerSearch uses, so the skip is exact.
+          if (!parsed.data.force) {
+            const cacheKey = searchCacheKey({
+              userId: req.user!.id,
+              gameId: game.id,
+              query: game.title,
+              expectedSize: undefined,
+            });
+            const fresh = await storage.getFreshSearchResultCache(cacheKey);
+            if (fresh) {
+              cached++;
+              continue;
+            }
+          }
+
           const payload = await runAggregatedIndexerSearch({
             query: game.title,
             gameId: game.id,

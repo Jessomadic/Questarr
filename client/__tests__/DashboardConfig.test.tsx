@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import Dashboard from "../src/components/Dashboard";
 import React from "react";
@@ -56,6 +56,59 @@ describe("Dashboard Configuration", () => {
 
     // Change setting in localStorage manually to simulate preference change
     localStorage.setItem("dashboardGridColumns", "8");
+  });
+
+  it("hides upcoming games when the 'Hide upcoming games' filter is on", async () => {
+    const games = [
+      {
+        id: "released-1",
+        title: "Released Game",
+        status: "wanted",
+        releaseDate: "2020-01-01",
+        releaseStatus: "released",
+        hidden: false,
+        genres: [],
+        platforms: [],
+      },
+      {
+        id: "upcoming-1",
+        title: "Upcoming Game",
+        status: "wanted",
+        releaseDate: "2999-01-01",
+        releaseStatus: "upcoming",
+        hidden: false,
+        genres: [],
+        platforms: [],
+      },
+    ];
+    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve(String(url).includes("/api/games") ? games : []),
+      })
+    );
+
+    const queryClient = createTestQueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <Dashboard />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Released Game")).toBeInTheDocument();
+      expect(screen.getByText("Upcoming Game")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /filters/i }));
+    fireEvent.click(screen.getByLabelText("Hide upcoming games"));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Upcoming Game")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("Released Game")).toBeInTheDocument();
   });
 
   it("should load grid column preference from local storage on mount", () => {
