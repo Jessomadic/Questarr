@@ -2234,7 +2234,10 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(searchResultCache)
       .where(
-        and(eq(searchResultCache.cacheKey, cacheKey), sql`${searchResultCache.expiresAt} > ${now}`)
+        and(
+          eq(searchResultCache.cacheKey, cacheKey),
+          sql`${searchResultCache.expiresAt} > ${now.getTime()}`
+        )
       );
     return entry || undefined;
   }
@@ -2281,9 +2284,11 @@ export class DatabaseStorage implements IStorage {
     const expired = await db
       .select({ cacheKey: searchResultCache.cacheKey })
       .from(searchResultCache)
-      .where(sql`${searchResultCache.expiresAt} <= ${now}`);
+      .where(sql`${searchResultCache.expiresAt} <= ${now.getTime()}`);
     if (expired.length === 0) return 0;
-    await db.delete(searchResultCache).where(sql`${searchResultCache.expiresAt} <= ${now}`);
+    await db
+      .delete(searchResultCache)
+      .where(sql`${searchResultCache.expiresAt} <= ${now.getTime()}`);
     return expired.length;
   }
 }

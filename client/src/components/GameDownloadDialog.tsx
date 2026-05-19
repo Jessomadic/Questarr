@@ -280,7 +280,14 @@ export default function GameDownloadDialog({
     return `/api/search?${params.toString()}`;
   }, [debouncedSearchQuery, expectedSizeBytes, game?.id, refreshNonce]);
 
-  const { data: searchResults, isLoading: isSearching } = useQuery<SearchResult>({
+  const {
+    data: searchResults,
+    isLoading: isSearching,
+    isFetching: isFetchingResults,
+    isError: isSearchError,
+    error: searchError,
+    refetch: refetchSearch,
+  } = useQuery<SearchResult>({
     queryKey: [searchQueryKey],
     enabled: open && debouncedSearchQuery.trim().length > 0,
   });
@@ -886,16 +893,27 @@ export default function GameDownloadDialog({
               variant="outline"
               size="sm"
               onClick={() => setRefreshNonce((value) => value + 1)}
-              disabled={isSearching || debouncedSearchQuery.trim().length === 0}
+              disabled={isFetchingResults || debouncedSearchQuery.trim().length === 0}
               className="flex items-center gap-2"
             >
-              {isSearching ? (
+              {isFetchingResults ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <RefreshCw className="h-4 w-4" />
               )}
               Re-search
             </Button>
+            {isFetchingResults && searchResults && (
+              <Badge
+                variant="secondary"
+                className="flex items-center gap-1.5 text-xs"
+                role="status"
+                aria-live="polite"
+              >
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Searching indexers…
+              </Badge>
+            )}
             {minSeeders > 0 && (
               <Badge variant="secondary" className="text-xs">
                 Min Seeders: {minSeeders}
@@ -1020,87 +1038,120 @@ export default function GameDownloadDialog({
 
         <div className="flex-1 mt-4 overflow-y-auto min-h-0">
           <div className="space-y-4 pr-4">
-            {isSearching && (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                <span className="ml-2 text-muted-foreground">Searching...</span>
+            {(isSearching || (isFetchingResults && !searchResults)) && !isSearchError && (
+              <div
+                className="flex flex-col items-center justify-center gap-3 py-12"
+                role="status"
+                aria-live="polite"
+              >
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                <span className="text-sm text-muted-foreground">Searching indexers…</span>
               </div>
             )}
 
-            {!isSearching && searchResults && searchResults.items.length === 0 && (
-              <Card>
+            {isSearchError && (
+              <Card className="border-destructive/40">
                 <CardHeader>
-                  <CardTitle>No Results Found</CardTitle>
+                  <CardTitle className="text-destructive">Indexer search failed</CardTitle>
                   <CardDescription>
-                    {searchResults.blacklistedCount
-                      ? `${searchResults.blacklistedCount} release(s) were found but are all blacklisted. Review your blacklist in the game settings.`
-                      : searchResults.diagnostics?.removedTitleMismatchCount
-                        ? `${searchResults.diagnostics.removedTitleMismatchCount} game-category release(s) were returned, but they did not match the requested game title.`
-                        : searchResults.diagnostics?.removedNonGameCategoryCount
-                          ? `${searchResults.diagnostics.removedNonGameCategoryCount} release(s) were returned, but none were in a recognized games category.`
-                          : "No releases were returned by the enabled indexers for the attempted queries and category scopes."}
+                    {searchError instanceof Error
+                      ? searchError.message
+                      : "The server could not complete the indexer search. Please try again."}
                   </CardDescription>
                 </CardHeader>
-                {searchResults.diagnostics?.attempts &&
-                  searchResults.diagnostics.attempts.length > 0 && (
-                    <CardContent>
-                      <div className="space-y-2 text-xs text-muted-foreground">
-                        {searchResults.diagnostics.xrelSearchedReleaseTitles &&
-                          searchResults.diagnostics.xrelSearchedReleaseTitles.length > 0 && (
-                            <div className="rounded border bg-muted/30 p-2">
-                              <div className="font-medium text-foreground">
-                                xREL release-name queries
-                              </div>
-                              <div>
-                                {searchResults.diagnostics.xrelSearchedReleaseTitles.join(", ")}
-                              </div>
-                            </div>
-                          )}
-                        {searchResults.diagnostics.releaseGroupSearchedTerms &&
-                          searchResults.diagnostics.releaseGroupSearchedTerms.length > 0 && (
-                            <div className="rounded border bg-muted/30 p-2">
-                              <div className="font-medium text-foreground">
-                                Release group query terms
-                              </div>
-                              <div>
-                                {searchResults.diagnostics.releaseGroupSearchedTerms.join(", ")}
-                              </div>
-                            </div>
-                          )}
-                        {searchResults.diagnostics.usenetPosterEmailsAreTrusted === false && (
-                          <div className="rounded border bg-muted/30 p-2">
-                            <div className="font-medium text-foreground">
-                              Usenet poster emails are scoring signals only
-                            </div>
-                            <div>
-                              Poster email fields are not treated as verified uploader identities.
-                            </div>
-                          </div>
-                        )}
-                        {searchResults.diagnostics.attempts.map((attempt, index) => (
-                          <div
-                            key={`${attempt.indexerName}-${attempt.query}-${index}`}
-                            className="rounded border bg-muted/30 p-2"
-                          >
-                            <div className="font-medium text-foreground">
-                              {attempt.indexerName} - {attempt.protocol}
-                            </div>
-                            <div>Source: {querySourceLabel(attempt.querySource)}</div>
-                            <div>Query: {attempt.query}</div>
-                            <div>Categories: {formatDiagnosticCategories(attempt.categories)}</div>
-                            <div>
-                              Returned: {attempt.rawCount} | Kept: {attempt.keptCount}
-                            </div>
-                            {attempt.error && (
-                              <div className="text-destructive">Error: {attempt.error}</div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </CardContent>
-                  )}
+                <CardContent>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => refetchSearch()}
+                    className="gap-2"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    Retry search
+                  </Button>
+                </CardContent>
               </Card>
             )}
+
+            {!isSearching &&
+              !isSearchError &&
+              searchResults &&
+              searchResults.items.length === 0 && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>No Results Found</CardTitle>
+                    <CardDescription>
+                      {searchResults.blacklistedCount
+                        ? `${searchResults.blacklistedCount} release(s) were found but are all blacklisted. Review your blacklist in the game settings.`
+                        : searchResults.diagnostics?.removedTitleMismatchCount
+                          ? `${searchResults.diagnostics.removedTitleMismatchCount} game-category release(s) were returned, but they did not match the requested game title.`
+                          : searchResults.diagnostics?.removedNonGameCategoryCount
+                            ? `${searchResults.diagnostics.removedNonGameCategoryCount} release(s) were returned, but none were in a recognized games category.`
+                            : "No releases were returned by the enabled indexers for the attempted queries and category scopes."}
+                    </CardDescription>
+                  </CardHeader>
+                  {searchResults.diagnostics?.attempts &&
+                    searchResults.diagnostics.attempts.length > 0 && (
+                      <CardContent>
+                        <div className="space-y-2 text-xs text-muted-foreground">
+                          {searchResults.diagnostics.xrelSearchedReleaseTitles &&
+                            searchResults.diagnostics.xrelSearchedReleaseTitles.length > 0 && (
+                              <div className="rounded border bg-muted/30 p-2">
+                                <div className="font-medium text-foreground">
+                                  xREL release-name queries
+                                </div>
+                                <div>
+                                  {searchResults.diagnostics.xrelSearchedReleaseTitles.join(", ")}
+                                </div>
+                              </div>
+                            )}
+                          {searchResults.diagnostics.releaseGroupSearchedTerms &&
+                            searchResults.diagnostics.releaseGroupSearchedTerms.length > 0 && (
+                              <div className="rounded border bg-muted/30 p-2">
+                                <div className="font-medium text-foreground">
+                                  Release group query terms
+                                </div>
+                                <div>
+                                  {searchResults.diagnostics.releaseGroupSearchedTerms.join(", ")}
+                                </div>
+                              </div>
+                            )}
+                          {searchResults.diagnostics.usenetPosterEmailsAreTrusted === false && (
+                            <div className="rounded border bg-muted/30 p-2">
+                              <div className="font-medium text-foreground">
+                                Usenet poster emails are scoring signals only
+                              </div>
+                              <div>
+                                Poster email fields are not treated as verified uploader identities.
+                              </div>
+                            </div>
+                          )}
+                          {searchResults.diagnostics.attempts.map((attempt, index) => (
+                            <div
+                              key={`${attempt.indexerName}-${attempt.query}-${index}`}
+                              className="rounded border bg-muted/30 p-2"
+                            >
+                              <div className="font-medium text-foreground">
+                                {attempt.indexerName} - {attempt.protocol}
+                              </div>
+                              <div>Source: {querySourceLabel(attempt.querySource)}</div>
+                              <div>Query: {attempt.query}</div>
+                              <div>
+                                Categories: {formatDiagnosticCategories(attempt.categories)}
+                              </div>
+                              <div>
+                                Returned: {attempt.rawCount} | Kept: {attempt.keptCount}
+                              </div>
+                              {attempt.error && (
+                                <div className="text-destructive">Error: {attempt.error}</div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </CardContent>
+                    )}
+                </Card>
+              )}
 
             {!isSearching &&
               searchResults &&

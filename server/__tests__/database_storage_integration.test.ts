@@ -197,4 +197,51 @@ describe("DatabaseStorage Integration", () => {
     expect(keys.has(`${downloaderId}:hash-x`)).toBe(true);
     expect(keys.size).toBe(1);
   });
+
+  // Regression: the search result cache queries compared the timestamp_ms
+  // `expires_at` column against a raw JS Date, which better-sqlite3 rejects
+  // ("can only bind numbers, strings, bigints, buffers, and null"). That made
+  // every per-game /api/search 500 before reaching any indexer.
+  it("search result cache round-trips and respects expiry without Date-binding errors", async () => {
+    const userId = randomUUID();
+    await db.insert(users).values({ id: userId, username: "user_" + userId, passwordHash: "hash" });
+    const game = await storage.addGame({
+      title: "Cached Game",
+      status: "wanted",
+      userId,
+      hidden: false,
+    } as InsertGame);
+
+    const now = new Date();
+    await storage.setSearchResultCache({
+      cacheKey: "fresh-key",
+      userId,
+      gameId: game.id,
+      query: "Cached Game",
+      expectedSize: null,
+      responseJson: JSON.stringify({ items: [], total: 0, offset: 0 }),
+      cachedAt: now,
+      expiresAt: new Date(now.getTime() + 60_000),
+    });
+    await storage.setSearchResultCache({
+      cacheKey: "stale-key",
+      userId,
+      gameId: game.id,
+      query: "Cached Game",
+      expectedSize: null,
+      responseJson: JSON.stringify({ items: [], total: 0, offset: 0 }),
+      cachedAt: new Date(now.getTime() - 120_000),
+      expiresAt: new Date(now.getTime() - 60_000),
+    });
+
+    const fresh = await storage.getFreshSearchResultCache("fresh-key", now);
+    expect(fresh?.cacheKey).toBe("fresh-key");
+
+    const stale = await storage.getFreshSearchResultCache("stale-key", now);
+    expect(stale).toBeUndefined();
+
+    const removed = await storage.cleanupExpiredSearchResultCache(now);
+    expect(removed).toBe(1);
+    expect(await storage.getFreshSearchResultCache("fresh-key", now)).toBeDefined();
+  });
 });
