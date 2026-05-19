@@ -1,45 +1,59 @@
-version: 2
-updates:
-  # Enable version updates for npm
-  - package-ecosystem: "npm"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "09:00"
-    open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-      - "automated"
-    versioning-strategy: increase
-    groups:
-      # Group React related dependencies
-      react:
-        patterns:
-          - "react*"
-          - "@types/react*"
-      # Group Radix UI components
-      radix-ui:
-        patterns:
-          - "@radix-ui/*"
-      # Group development tools
-      dev-dependencies:
-        dependency-type: "development"
-        update-types:
-          - "minor"
-          - "patch"
-    # Auto-merge minor and patch updates for dev dependencies
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
+# Dependabot version updates are temporarily DISABLED.
+#
+# Reason: a batch of dependency bumps caused a production regression in the
+# native Windows build. While that is being stabilized, Dependabot kept
+# re-opening PRs that reverse the rollback. `updates: []` is valid config
+# that simply produces no version-update PRs.
+#
+# To re-enable: remove the `updates: []` line below and uncomment the
+# original config that follows it.
 
-  # Enable version updates for GitHub Actions
-  - package-ecosystem: "github-actions"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "09:00"
-    labels:
-      - "github-actions"
-      - "dependencies"
+version: 2
+updates: []
+
+# --- ORIGINAL CONFIG (preserved for easy restore) -------------------------
+#
+# updates:
+#   # Enable version updates for npm
+#   - package-ecosystem: "npm"
+#     directory: "/"
+#     schedule:
+#       interval: "weekly"
+#       day: "monday"
+#       time: "09:00"
+#     open-pull-requests-limit: 5
+#     labels:
+#       - "dependencies"
+#       - "automated"
+#     versioning-strategy: increase
+#     groups:
+#       # Group React related dependencies
+#       react:
+#         patterns:
+#           - "react*"
+#           - "@types/react*"
+#       # Group Radix UI components
+#       radix-ui:
+#         patterns:
+#           - "@radix-ui/*"
+#       # Group development tools
+#       dev-dependencies:
+#         dependency-type: "development"
+#         update-types:
+#           - "minor"
+#           - "patch"
+#     # Auto-merge minor and patch updates for dev dependencies
+#     ignore:
+#       - dependency-name: "*"
+#         update-types: ["version-update:semver-major"]
+#
+#   # Enable version updates for GitHub Actions
+#   - package-ecosystem: "github-actions"
+#     directory: "/"
+#     schedule:
+#       interval: "weekly"
+#       day: "monday"
+#       time: "09:00"
+#     labels:
+#       - "github-actions"
+#       - "dependencies"
