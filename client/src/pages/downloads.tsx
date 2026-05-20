@@ -27,7 +27,6 @@ import {
   Play,
   Pause,
   Trash2,
-  MoreHorizontal,
   RefreshCw,
   Info,
   Download,
@@ -44,16 +43,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import DownloadDetailsModal from "@/components/DownloadDetailsModal";
 import ActivityTabsHeader from "@/components/ActivityTabsHeader";
+import RowMore from "@/components/RowMore";
 const ClaimDownloadModal = lazy(() => import("@/components/ClaimDownloadModal"));
 const ClaimBatchModal = lazy(() => import("@/components/ClaimBatchModal"));
 
@@ -787,58 +782,47 @@ export default function Downloads() {
                         )}
                       </>
                     )}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="outline"
-                          size="icon"
-                          data-testid={`button-menu-${download.id}`}
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent>
+                    <RowMore variant="outline" triggerTestId={`button-menu-${download.id}`}>
+                      <DropdownMenuItem
+                        onClick={() => handleShowDetails(download)}
+                        data-testid={`button-details-${download.id}`}
+                      >
+                        <Info className="h-4 w-4 mr-2" />
+                        View Details
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => setClaimTarget(download)}
+                        data-testid={`button-link-${download.id}`}
+                      >
+                        <Link2 className="h-4 w-4 mr-2" />
+                        Link to Game
+                      </DropdownMenuItem>
+                      {download.extraction?.state === "needed" && (
                         <DropdownMenuItem
-                          onClick={() => handleShowDetails(download)}
-                          data-testid={`button-details-${download.id}`}
+                          onClick={() => handleExtract(download)}
+                          disabled={extractMutation.isPending}
+                          data-testid={`button-extract-${download.id}`}
                         >
-                          <Info className="h-4 w-4 mr-2" />
-                          View Details
+                          <ArchiveRestore className="h-4 w-4 mr-2" />
+                          Extract Archive
                         </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => setClaimTarget(download)}
-                          data-testid={`button-link-${download.id}`}
-                        >
-                          <Link2 className="h-4 w-4 mr-2" />
-                          Link to Game
-                        </DropdownMenuItem>
-                        {download.extraction?.state === "needed" && (
-                          <DropdownMenuItem
-                            onClick={() => handleExtract(download)}
-                            disabled={extractMutation.isPending}
-                            data-testid={`button-extract-${download.id}`}
-                          >
-                            <ArchiveRestore className="h-4 w-4 mr-2" />
-                            Extract Archive
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem
-                          onClick={() => handleRemove(download, false)}
-                          data-testid={`button-remove-${download.id}`}
-                        >
-                          <Trash2 className="h-4 w-4 mr-2" />
-                          Remove Download
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => handleRemove(download, true)}
-                          className="text-destructive"
-                          data-testid={`button-remove-files-${download.id}`}
-                        >
-                          <Trash2 className="h-4 w-4 mr-2" />
-                          Remove & Delete Files
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                      )}
+                      <DropdownMenuItem
+                        onClick={() => handleRemove(download, false)}
+                        data-testid={`button-remove-${download.id}`}
+                      >
+                        <Trash2 className="h-4 w-4 mr-2" />
+                        Remove Download
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => handleRemove(download, true)}
+                        className="text-destructive"
+                        data-testid={`button-remove-files-${download.id}`}
+                      >
+                        <Trash2 className="h-4 w-4 mr-2" />
+                        Remove & Delete Files
+                      </DropdownMenuItem>
+                    </RowMore>
                   </div>
                 </div>
               </CardHeader>

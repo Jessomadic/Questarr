@@ -233,6 +233,9 @@ describe("API authentication boundary", () => {
     await expect(request(app).get("/api/health")).resolves.toMatchObject({ status: 200 });
     await expect(request(app).get("/api/version")).resolves.toMatchObject({ status: 200 });
     await expect(request(app).get("/api/ready")).resolves.toMatchObject({ status: 200 });
+    await expect(request(app).post("/api/auth/setup/check-igdb").send({})).resolves.toMatchObject({
+      status: 403,
+    });
 
     expect(storage.countUsers).toHaveBeenCalled();
     expect(db.get).toHaveBeenCalled();

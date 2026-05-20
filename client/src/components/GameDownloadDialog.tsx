@@ -20,15 +20,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuTrigger,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuPortal,
 } from "@/components/ui/dropdown-menu";
+import RowMore from "@/components/RowMore";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Label } from "@/components/ui/label";
 import {
@@ -37,7 +35,6 @@ import {
   SlidersHorizontal,
   Newspaper,
   Magnet,
-  MoreVertical,
   Copy,
   ArrowUpDown,
   ArrowUp,
@@ -1482,83 +1479,75 @@ export default function GameDownloadDialog({
                                             )}
                                           </Button>
 
-                                          <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                              <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className="h-9 w-9"
-                                                aria-label="More options"
-                                              >
-                                                <MoreVertical className="h-4 w-4" />
-                                              </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end">
-                                              <DropdownMenuItem
-                                                onClick={() => {
-                                                  navigator.clipboard.writeText(download.link);
-                                                  toast({
-                                                    description: "Link copied to clipboard",
-                                                  });
-                                                }}
-                                              >
-                                                <Copy className="h-4 w-4 mr-2" />
-                                                Copy {isUsenet ? "NZB" : "Torrent"} Link
-                                              </DropdownMenuItem>
+                                          <RowMore
+                                            className="h-9 w-9"
+                                            icon="vertical"
+                                            ariaLabel="More options"
+                                          >
+                                            <DropdownMenuItem
+                                              onClick={() => {
+                                                navigator.clipboard.writeText(download.link);
+                                                toast({
+                                                  description: "Link copied to clipboard",
+                                                });
+                                              }}
+                                            >
+                                              <Copy className="h-4 w-4 mr-2" />
+                                              Copy {isUsenet ? "NZB" : "Torrent"} Link
+                                            </DropdownMenuItem>
 
-                                              {(() => {
-                                                const compatibleDownloaders = downloaders.filter(
-                                                  (d) =>
-                                                    isUsenet
-                                                      ? ["sabnzbd", "nzbget"].includes(d.type)
-                                                      : [
-                                                          "transmission",
-                                                          "rtorrent",
-                                                          "qbittorrent",
-                                                        ].includes(d.type)
-                                                );
+                                            {(() => {
+                                              const compatibleDownloaders = downloaders.filter(
+                                                (d) =>
+                                                  isUsenet
+                                                    ? ["sabnzbd", "nzbget"].includes(d.type)
+                                                    : [
+                                                        "transmission",
+                                                        "rtorrent",
+                                                        "qbittorrent",
+                                                      ].includes(d.type)
+                                              );
 
-                                                if (compatibleDownloaders.length <= 1) {
-                                                  return null;
-                                                }
+                                              if (compatibleDownloaders.length <= 1) {
+                                                return null;
+                                              }
 
-                                                return (
-                                                  <DropdownMenuSub>
-                                                    <DropdownMenuSubTrigger>
-                                                      <Download className="h-4 w-4 mr-2" />
-                                                      Send to downloader
-                                                    </DropdownMenuSubTrigger>
-                                                    <DropdownMenuPortal>
-                                                      <DropdownMenuSubContent>
-                                                        {compatibleDownloaders.map((d) => (
-                                                          <DropdownMenuItem
-                                                            key={d.id}
-                                                            onClick={() =>
-                                                              sendToDownloaderMutation.mutate({
-                                                                download,
-                                                                downloaderId: d.id,
-                                                                downloaderName: d.name,
-                                                              })
-                                                            }
-                                                          >
-                                                            {d.name}
-                                                          </DropdownMenuItem>
-                                                        ))}
-                                                      </DropdownMenuSubContent>
-                                                    </DropdownMenuPortal>
-                                                  </DropdownMenuSub>
-                                                );
-                                              })()}
-                                              <DropdownMenuItem
-                                                onClick={() => blacklistMutation.mutate(download)}
-                                                disabled={blacklistMutation.isPending}
-                                                className="text-destructive focus:text-destructive"
-                                              >
-                                                <Ban className="h-4 w-4 mr-2" />
-                                                Blacklist release
-                                              </DropdownMenuItem>
-                                            </DropdownMenuContent>
-                                          </DropdownMenu>
+                                              return (
+                                                <DropdownMenuSub>
+                                                  <DropdownMenuSubTrigger>
+                                                    <Download className="h-4 w-4 mr-2" />
+                                                    Send to downloader
+                                                  </DropdownMenuSubTrigger>
+                                                  <DropdownMenuPortal>
+                                                    <DropdownMenuSubContent>
+                                                      {compatibleDownloaders.map((d) => (
+                                                        <DropdownMenuItem
+                                                          key={d.id}
+                                                          onClick={() =>
+                                                            sendToDownloaderMutation.mutate({
+                                                              download,
+                                                              downloaderId: d.id,
+                                                              downloaderName: d.name,
+                                                            })
+                                                          }
+                                                        >
+                                                          {d.name}
+                                                        </DropdownMenuItem>
+                                                      ))}
+                                                    </DropdownMenuSubContent>
+                                                  </DropdownMenuPortal>
+                                                </DropdownMenuSub>
+                                              );
+                                            })()}
+                                            <DropdownMenuItem
+                                              onClick={() => blacklistMutation.mutate(download)}
+                                              disabled={blacklistMutation.isPending}
+                                              className="text-destructive focus:text-destructive"
+                                            >
+                                              <Ban className="h-4 w-4 mr-2" />
+                                              Blacklist release
+                                            </DropdownMenuItem>
+                                          </RowMore>
                                         </div>
                                       </div>
                                     </div>

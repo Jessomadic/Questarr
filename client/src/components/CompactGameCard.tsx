@@ -9,6 +9,7 @@ import { type Game, type DownloadSummary } from "@shared/schema";
 import DownloadIndicator from "./DownloadIndicator";
 import SearchResultsBadge from "./SearchResultsBadge";
 import GameDownloadDialog from "./GameDownloadDialog";
+import MonitorBtn from "./MonitorBtn";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { mapGameToInsertGame, isDiscoveryId, cn } from "@/lib/utils";
 import { apiRequest, ApiError } from "@/lib/queryClient";
@@ -150,6 +151,20 @@ const CompactGameCard = ({
             />
           </div>
         )}
+
+        {!isDiscovery && (
+          <div
+            className={cn(
+              "flex shrink-0 items-center justify-center",
+              density === "ultra-compact" ? "w-6" : "w-7"
+            )}
+            onClick={(event) => event.stopPropagation()}
+            data-testid={`monitor-column-${game.id}`}
+          >
+            <MonitorBtn gameId={game.id} monitored={game.monitored ?? false} variant="compact" />
+          </div>
+        )}
+
         {/* Cover Image */}
         {density !== "ultra-compact" && (
           <div

@@ -97,6 +97,20 @@ describe("CompactGameCard", () => {
     expect(screen.getByText("No genres")).toBeInTheDocument();
   });
 
+  it("renders the compact monitor column for library list rows", () => {
+    renderWithProviders(<CompactGameCard game={{ ...mockGame, monitored: true }} />);
+
+    expect(screen.getByTestId("monitor-column-1")).toBeInTheDocument();
+    expect(screen.getByTestId("btn-monitor-1")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("does not render the monitor column for discovery rows", () => {
+    renderWithProviders(<CompactGameCard game={mockGame} isDiscovery />);
+
+    expect(screen.queryByTestId("monitor-column-1")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("btn-monitor-1")).not.toBeInTheDocument();
+  });
+
   it("calls onStatusChange when status button is clicked", () => {
     const onStatusChange = vi.fn();
     renderWithProviders(<CompactGameCard game={mockGame} onStatusChange={onStatusChange} />);
