@@ -6,8 +6,19 @@ export default function RssPage() {
     <div className="p-6 space-y-6 h-full overflow-y-auto">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="hf-page-h1">RSS Feeds</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">
+          <h1 className="hf-page-h1">RSS feeds</h1>
+          <p
+            className="hf-mono mt-1"
+            style={{
+              fontSize: 10.5,
+              letterSpacing: ".08em",
+              color: "var(--hf-fg-3)",
+              textTransform: "uppercase",
+            }}
+          >
+            Inbound release streams · auto-tracked
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground max-w-[760px]">
             Browse and manage RSS feeds to automatically track releases.
           </p>
         </div>

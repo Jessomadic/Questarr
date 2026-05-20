@@ -538,7 +538,9 @@ export default function IndexersPage() {
         ) : (
           <Card>
             <CardHeader>
-              <CardTitle className="hf-display text-[15px] font-semibold">No indexers configured</CardTitle>
+              <CardTitle className="hf-display text-[15px] font-semibold">
+                No indexers configured
+              </CardTitle>
               <CardDescription>
                 Add your first Torznab indexer to start discovering games. Popular options include
                 Jackett, Prowlarr, or direct Torznab-compatible trackers.

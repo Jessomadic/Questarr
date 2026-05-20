@@ -492,7 +492,9 @@ export default function DownloadersPage() {
         ) : (
           <Card>
             <CardHeader>
-              <CardTitle className="hf-display text-[15px] font-semibold">No downloaders configured</CardTitle>
+              <CardTitle className="hf-display text-[15px] font-semibold">
+                No downloaders configured
+              </CardTitle>
               <CardDescription>
                 Add your first downloader client to enable automated downloads. Supported clients
                 include Transmission, rTorrent, qBittorrent, SABnzbd, and NZBGet.
