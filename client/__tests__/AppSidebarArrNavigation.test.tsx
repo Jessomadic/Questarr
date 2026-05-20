@@ -4,7 +4,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AppSidebar from "../src/components/AppSidebar";
-import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { DownloadStatus, Game } from "@shared/schema";
 
@@ -38,6 +37,7 @@ const renderSidebar = (activeItem = "/") => {
         retry: false,
         queryFn: async ({ queryKey }) => {
           if (queryKey[0] === "/api/downloads") return { downloads: [] };
+          if (queryKey[0] === "/api/downloaders/storage") return [];
           return [];
         },
         staleTime: Infinity,
@@ -62,9 +62,7 @@ const renderSidebar = (activeItem = "/") => {
   render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <SidebarProvider>
-          <AppSidebar activeItem={activeItem} onNavigate={navigate} />
-        </SidebarProvider>
+        <AppSidebar activeItem={activeItem} onNavigate={navigate} />
       </TooltipProvider>
     </QueryClientProvider>
   );
@@ -72,26 +70,40 @@ const renderSidebar = (activeItem = "/") => {
   return { navigate };
 };
 
-describe("AppSidebar Arr navigation", () => {
-  it("renders Arr-style groups and badges", () => {
+describe("AppSidebar hi-fi navigation", () => {
+  it("renders the consolidated nav with status badges", () => {
     renderSidebar("/activity/queue");
 
-    expect(screen.getAllByText("Library").length).toBeGreaterThan(0);
-    expect(screen.getByText("Activity")).toBeInTheDocument();
-    expect(screen.getByText("Settings")).toBeInTheDocument();
-    expect(screen.getByText("System")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-dashboard")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-library")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-queue")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-wanted")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-settings")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-system")).toBeInTheDocument();
+
+    // Library + Wanted counts derived from games
+    expect(screen.getByTestId("nav-library")).toHaveTextContent("1");
     expect(screen.getByTestId("nav-wanted")).toHaveTextContent("1");
+
+    // Queue count derives from active downloads
     expect(screen.getByTestId("nav-queue")).toHaveTextContent("1");
-    expect(screen.getByTestId("nav-history")).toHaveTextContent("1");
   });
 
-  it("navigates to new stable Arr routes", () => {
+  it("navigates to consolidated routes when nav items are clicked", () => {
     const { navigate } = renderSidebar();
 
-    fireEvent.click(screen.getByTestId("nav-profiles"));
-    expect(navigate).toHaveBeenCalledWith("/settings/profiles");
+    fireEvent.click(screen.getByTestId("nav-settings"));
+    expect(navigate).toHaveBeenCalledWith("/settings");
 
-    fireEvent.click(screen.getByTestId("nav-status"));
+    fireEvent.click(screen.getByTestId("nav-system"));
     expect(navigate).toHaveBeenCalledWith("/system/status");
+
+    fireEvent.click(screen.getByTestId("nav-queue"));
+    expect(navigate).toHaveBeenCalledWith("/activity/queue");
+  });
+
+  it("treats legacy routes as belonging to their consolidated parent", () => {
+    renderSidebar("/settings/indexers");
+    expect(screen.getByTestId("nav-settings")).toHaveAttribute("aria-current", "page");
   });
 });

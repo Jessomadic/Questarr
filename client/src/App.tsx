@@ -3,14 +3,12 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { SidebarProvider } from "@/components/ui/sidebar";
 import AppSidebar from "@/components/AppSidebar";
 import Header from "@/components/Header";
 import { useBackgroundNotifications } from "@/hooks/use-background-notifications";
 import { AuthProvider } from "@/lib/auth";
 import { Suspense, lazy } from "react";
 import LoadingFallback from "@/components/LoadingFallback";
-import { ThemeProvider } from "next-themes";
 
 const Dashboard = lazy(() => import("@/components/Dashboard"));
 const DiscoverPage = lazy(() => import("@/pages/discover"));
@@ -83,12 +81,6 @@ function AppContent() {
 function App() {
   const [location, navigate] = useLocation();
 
-  // Custom sidebar width for the application
-  const style = {
-    "--sidebar-width": "16rem", // 256px for navigation
-    "--sidebar-width-icon": "4rem", // default icon width
-  };
-
   const getPageTitle = (path: string) => {
     if (path.startsWith("/activity/queue")) return "Queue";
     if (path.startsWith("/activity/history")) return "History";
@@ -141,36 +133,30 @@ function App() {
   if (location === "/login" || location === "/setup") {
     return (
       <QueryClientProvider client={queryClient}>
-        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
-          <AuthProvider>
-            <Router />
-            <Toaster />
-          </AuthProvider>
-        </ThemeProvider>
+        <AuthProvider>
+          <Router />
+          <Toaster />
+        </AuthProvider>
       </QueryClientProvider>
     );
   }
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
-        <AuthProvider>
-          <TooltipProvider>
-            <SidebarProvider style={style as React.CSSProperties}>
-              <div className="flex h-screen w-full overflow-hidden">
-                <AppSidebar activeItem={location} onNavigate={navigate} />
-                <div className="flex flex-col flex-1 min-w-0">
-                  <Header title={getPageTitle(location)} />
-                  <main className="flex-1 overflow-hidden">
-                    <AppContent />
-                  </main>
-                </div>
-              </div>
-            </SidebarProvider>
-            <Toaster />
-          </TooltipProvider>
-        </AuthProvider>
-      </ThemeProvider>
+      <AuthProvider>
+        <TooltipProvider>
+          <div className="flex h-screen w-full overflow-hidden bg-background">
+            <AppSidebar activeItem={location} onNavigate={navigate} />
+            <div className="flex flex-col flex-1 min-w-0">
+              <Header title={getPageTitle(location)} />
+              <main className="flex-1 overflow-hidden">
+                <AppContent />
+              </main>
+            </div>
+          </div>
+          <Toaster />
+        </TooltipProvider>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }
