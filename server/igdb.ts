@@ -86,7 +86,6 @@ const igdbWebsiteSchema = z.object({
  * The 100-character limit prevents abuse through extremely long inputs that
  * could cause performance issues or circumvent other security measures.
  */
-// ⚡ Bolt: Move regex compilation outside the function to avoid recompilation on every call.
 const SPECIAL_CHARS_REGEX = /['"`;|&*()<>[\]]/g;
 const WHITESPACE_REGEX = /\s+/g;
 
@@ -124,7 +123,6 @@ const FALLBACK_PLATFORMS: Array<{ id: number; name: string }> = [
   { id: 29, name: "Sega Mega Drive/Genesis" },
 ];
 
-// ⚡ Bolt: Define a cache entry interface for in-memory caching.
 interface CacheEntry<T> {
   data: T;
   expiry: number;
@@ -133,7 +131,6 @@ interface CacheEntry<T> {
 class IGDBClient {
   private accessToken: string | null = null;
   private tokenExpiry: number = 0;
-  // ⚡ Bolt: Use a Map for in-memory caching to store API responses and reduce redundant calls.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private cache = new Map<string, CacheEntry<any>>();
 
@@ -258,7 +255,6 @@ class IGDBClient {
 
       const data = await response.json();
 
-      // ⚡ Bolt: If a TTL is specified, store the response in the cache.
       if (ttl > 0) {
         const expiry = Date.now() + ttl;
         this.cache.set(cacheKey, { data, expiry });
@@ -276,12 +272,8 @@ class IGDBClient {
     ttl: number = 0,
     skipQueue: boolean = false
   ): Promise<T> {
-    // ⚡ Bolt: Generate a unique cache key based on the endpoint and a normalized query.
-    // Normalizing whitespace ensures that semantically identical queries
-    // with different formatting hit the same cache entry.
     const cacheKey = `${endpoint}:${query.replace(/\s+/g, " ").trim()}`;
 
-    // ⚡ Bolt: Check for a valid, non-expired cache entry first.
     if (this.cache.has(cacheKey)) {
       const entry = this.cache.get(cacheKey)!;
       if (Date.now() < entry.expiry) {
@@ -428,9 +420,6 @@ class IGDBClient {
       .split(" ")
       .filter((word) => word.length > 2);
 
-    // ⚡ Bolt: Sequential word search fallback was slow. Replaced with parallel execution
-    // to improve response time for fallback queries.
-    // We strictly respect the global attempt limit to prevent excessive API usage.
     const remainingAttempts = MAX_SEARCH_ATTEMPTS - attemptCount;
     if (words.length > 0 && remainingAttempts > 0) {
       // Only take as many words as we have remaining attempts
@@ -561,7 +550,6 @@ class IGDBClient {
       where id = ${id};
     `;
 
-    // ⚡ Bolt: Cache game data for 24 hours as it's unlikely to change frequently.
     const results = await this.makeRequest<IGDBGame[]>("games", igdbQuery, 24 * 60 * 60 * 1000);
     return results.length > 0 ? results[0] : null;
   }
@@ -697,7 +685,6 @@ class IGDBClient {
       limit ${limit};
     `;
 
-    // ⚡ Bolt: Cache popular games for 1 hour to reduce load during high traffic.
     return this.makeRequest<IGDBGame[]>("games", igdbQuery, HOUR_IN_SECONDS * 1000);
   }
 
@@ -756,8 +743,6 @@ class IGDBClient {
 
     if (genreConditions.length === 0) return [];
 
-    // ⚡ Bolt: Sort conditions alphabetically to ensure a consistent cache key
-    // regardless of the original order of genres.
     const genreCondition = genreConditions.sort().join(" | ");
     const excludeCondition = excludeIds.length > 0 ? ` & id != (${excludeIds.join(",")})` : "";
 
@@ -769,7 +754,6 @@ class IGDBClient {
     `;
 
     try {
-      // ⚡ Bolt: Cache genre-based searches for 1 hour.
       return await this.makeRequest<IGDBGame[]>("games", igdbQuery, HOUR_IN_SECONDS * 1000);
     } catch {
       igdbLogger.warn({ genres }, `genre search failed`);
@@ -810,8 +794,6 @@ class IGDBClient {
 
     if (platformConditions.length === 0) return [];
 
-    // ⚡ Bolt: Sort conditions alphabetically to ensure a consistent cache key
-    // regardless of the original order of platforms.
     const platformCondition = platformConditions.sort().join(" | ");
     const excludeCondition = excludeIds.length > 0 ? ` & id != (${excludeIds.join(",")})` : "";
 
@@ -823,7 +805,6 @@ class IGDBClient {
     `;
 
     try {
-      // ⚡ Bolt: Cache platform-based searches for 1 hour.
       return await this.makeRequest<IGDBGame[]>("games", igdbQuery, HOUR_IN_SECONDS * 1000);
     } catch (error) {
       igdbLogger.warn({ platforms, error }, `platform search failed`);
@@ -931,7 +912,6 @@ class IGDBClient {
     `;
 
     try {
-      // ⚡ Bolt: Cache genre search results for 1 hour.
       return await this.makeRequest<IGDBGame[]>("games", igdbQuery, HOUR_IN_SECONDS * 1000);
     } catch (error) {
       console.warn(`IGDB genre search failed for genre: ${genre}`, error);
@@ -963,7 +943,6 @@ class IGDBClient {
     `;
 
     try {
-      // ⚡ Bolt: Cache platform search results for 1 hour.
       return await this.makeRequest<IGDBGame[]>("games", igdbQuery, HOUR_IN_SECONDS * 1000);
     } catch (error) {
       console.warn(`IGDB platform search failed for platform: ${platform}`, error);
@@ -981,7 +960,6 @@ class IGDBClient {
     `;
 
     try {
-      // ⚡ Bolt: Cache genres for 24 hours as they are static.
       return await this.makeRequest<{ id: number; name: string }[]>(
         "genres",
         igdbQuery,

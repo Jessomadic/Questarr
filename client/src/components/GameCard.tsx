@@ -18,8 +18,6 @@ import { useToast } from "@/hooks/use-toast";
 import LazyModalFallback from "./LazyModalFallback";
 import { getReleaseStatus } from "@/lib/game-utils";
 
-// ⚡ Bolt: Lazy load heavy modal components to reduce initial bundle size.
-// These are only needed when the user interacts with the card.
 const GameDetailsModal = lazy(() => import("./GameDetailsModal"));
 
 interface GameCardProps {
@@ -35,9 +33,6 @@ interface GameCardProps {
   onToggleSelected?: (gameId: string, selected: boolean) => void;
 }
 
-// ⚡ Bolt: Using React.memo to prevent unnecessary re-renders of the GameCard
-// when parent components update but this card's props remain unchanged.
-// This is particularly effective in grids or lists where many cards are rendered.
 const GameCard = ({
   game,
   onStatusChange,
@@ -156,8 +151,6 @@ const GameCard = ({
             />
           </div>
         )}
-        {/* ⚡ Bolt: Lazy loading images prevents fetching all game covers upfront,
-            improving initial page load speed, especially on pages with many carousels. */}
         <img
           src={game.coverUrl || "/placeholder-game-cover.jpg"}
           alt={`${game.title} cover`}
@@ -369,11 +362,6 @@ const GameCard = ({
           )}
         </div>
       </CardContent>
-
-      {/* ⚡ Bolt: Conditionally render modals only when they are active.
-          This prevents rendering hundreds of hidden, complex components on pages
-          with many game cards, significantly improving initial render performance
-          and reducing memory usage. */}
       {detailsOpen && (
         <Suspense fallback={<LazyModalFallback message="Loading game details..." />}>
           <GameDetailsModal game={resolvedGame} open={detailsOpen} onOpenChange={setDetailsOpen} />

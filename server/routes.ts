@@ -235,8 +235,6 @@ async function getPublicSetupStatus() {
   };
 }
 
-// ⚡ Bolt: Simple in-memory cache implementation to avoid external dependencies
-// Caches storage info for 30 seconds to prevent spamming downloaders
 const storageCache = {
   data: null as unknown,
   expiry: 0,
@@ -1764,7 +1762,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const indexers = await prowlarrClient.getIndexers(url, apiKey);
 
-      // ⚡ Bolt: Use batched sync method to handle all indexers in a single transaction
       const results = await storage.syncIndexers(indexers);
 
       res.json({
@@ -2010,8 +2007,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       routesLogger.info({ userId, gameCount: userGames.length }, "starting metadata refresh");
 
-      // ⚡ Bolt: Optimize metadata refresh by fetching all games in batches
-      // instead of sequential 1-by-1 requests.
       const igdbIds = userGames
         .map((g) => g.igdbId)
         .filter((id): id is number => id !== null && id !== undefined);
@@ -2024,7 +2019,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let errorCount = 0;
 
       // Process updates in batches to avoid overwhelming the database
-      // ⚡ Bolt: Use a larger batch size since we are now using a single transaction per batch
       const BATCH_SIZE = 50;
       for (let i = 0; i < userGames.length; i += BATCH_SIZE) {
         const chunk = userGames.slice(i, i + BATCH_SIZE);
@@ -2714,7 +2708,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get free space for all enabled downloaders
   app.get("/api/downloaders/storage", async (req, res) => {
     try {
-      // ⚡ Bolt: Check cache first
       if (storageCache.data && Date.now() < storageCache.expiry) {
         return res.json(storageCache.data);
       }
@@ -2724,7 +2717,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         { count: enabledDownloaders.length },
         "fetching storage info for downloaders"
       );
-      // ⚡ Bolt: Fetch storage info from all downloaders in parallel
       const storageInfo = await Promise.all(
         enabledDownloaders.map(async (downloader) => {
           try {
@@ -2754,7 +2746,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         })
       );
 
-      // ⚡ Bolt: Cache the result
       storageCache.data = storageInfo;
       storageCache.expiry = Date.now() + storageCache.ttl;
 
@@ -3483,7 +3474,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const enabledDownloaders = await storage.getEnabledDownloaders();
       const trackedKeys = await storage.getTrackedDownloadKeys();
-      // ⚡ Bolt: Fetch downloads from all downloaders in parallel to reduce latency.
       const results = await Promise.all(
         enabledDownloaders.map(async (downloader) => {
           try {
@@ -3879,9 +3869,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.attachment("download-bundle.zip");
       archive.pipe(res);
 
-      // ⚡ Bolt: Fetch all downloads in parallel to significantly reduce wait time
-      // for the user compared to sequential processing.
-      // We process in chunks to prevent overwhelming external servers or our own network.
       const CONCURRENCY_LIMIT = 5;
       for (let i = 0; i < downloads.length; i += CONCURRENCY_LIMIT) {
         const chunk = downloads.slice(i, i + CONCURRENCY_LIMIT);
@@ -4320,8 +4307,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const wantedGames = userGames.filter((g) => g.status === "wanted");
 
       // Mark releases that match a wanted game
-      // ⚡ Bolt: Optimize matching for large collections by pre-processing wanted games
-      // and using a Set for O(1) exact-match lookups.
       const wantedGamesLookup = wantedGames.map((g) => {
         const norm = normalizeTitle(g.title);
         return {

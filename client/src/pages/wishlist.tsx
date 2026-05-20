@@ -24,9 +24,6 @@ const SORT_OPTIONS = [
   { value: "title-asc", label: "Title (A–Z)" },
 ];
 
-// ⚡ Bolt: Move sortGames outside of the component to prevent it from being recreated
-// on every render, which would break the `useMemo` dependencies below if it were
-// included in the dependency array.
 export const sortGames = (gameList: Game[], currentSortBy: SortOption): Game[] => {
   const sorted = [...gameList];
 
@@ -110,7 +107,6 @@ export default function WishlistPage() {
     return { releasedGames: released, upcomingGames: upcoming, tbaGames: tba };
   }, [filteredGames]);
 
-  // ⚡ Bolt: Memoize the sorted arrays to prevent re-sorting on every render
   const sortedUpcomingGames = useMemo(() => {
     return sortGames(upcomingGames, sortBy);
   }, [upcomingGames, sortBy]);

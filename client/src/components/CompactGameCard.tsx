@@ -16,8 +16,6 @@ import { useToast } from "@/hooks/use-toast";
 import LazyModalFallback from "./LazyModalFallback";
 import { getReleaseStatus } from "@/lib/game-utils";
 
-// ⚡ Bolt: Lazy load heavy modal components to reduce initial bundle size.
-// These are only needed when the user interacts with the card.
 const GameDetailsModal = lazy(() => import("./GameDetailsModal"));
 
 interface CompactGameCardProps {

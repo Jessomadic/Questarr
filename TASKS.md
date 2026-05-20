@@ -12,7 +12,7 @@ This file tracks the progress of iterative hardening and maintenance tasks.
 
 ## In Progress
 
-- [ ] Iterative hardening pass (Jules).
+- [ ] Iterative hardening pass.
 
 ## Completed
 

@@ -2,47 +2,38 @@
   <img src="images/Questarr_Logo-nobg.png" alt="Questarr Logo" width="400">
 
   <p>
-    A video game management application inspired by the -Arr apps (Sonarr, Radarr, Prowlarr...) and GamezServer. Track and organize your video game collection with automated discovery and download management.
+    A video game management application inspired by the *Arr ecosystem (Sonarr, Radarr, Prowlarr...) and GamezServer. Track and organize your video game collection with automated discovery and download management.
   </p>
 
   <p>
-    <a href="https://hub.docker.com/r/doezer/questarr">
-      <img src="https://img.shields.io/docker/pulls/doezer/questarr?logo=docker&logoColor=white" alt="Docker Pulls">
+    <a href="https://github.com/Jessomadic/Questarr/blob/main/COPYING">
+      <img src="https://img.shields.io/github/license/Jessomadic/Questarr" alt="License">
     </a>
-    <a href="https://github.com/Doezer/Questarr/pkgs/container/questarr">
-      <img src="https://img.shields.io/badge/ghcr.io-questarr-blue?logo=github&logoColor=white" alt="GHCR">
+    <a href="https://github.com/Jessomadic/Questarr/actions/workflows/ci.yml">
+      <img src="https://github.com/Jessomadic/Questarr/actions/workflows/ci.yml/badge.svg" alt="CI">
     </a>
-    <a href="https://github.com/Doezer/Questarr/blob/main/COPYING">
-      <img src="https://img.shields.io/github/license/Doezer/Questarr" alt="License">
+    <a href="https://github.com/Jessomadic/Questarr/actions/workflows/windows-release.yml">
+      <img src="https://github.com/Jessomadic/Questarr/actions/workflows/windows-release.yml/badge.svg" alt="Windows Release">
     </a>
-    <a href="https://github.com/Doezer/Questarr/actions/workflows/ci.yml">
-      <img src="https://github.com/Doezer/Questarr/actions/workflows/ci.yml/badge.svg" alt="CI">
-    </a>
-    <a href="https://codecov.io/gh/Doezer/Questarr">
-      <img src="https://codecov.io/gh/Doezer/Questarr/branch/main/graph/badge.svg" alt="Codecov">
-    </a>
-  </p>
-
-  <p>
-    <a href="https://discord.gg/STkp86wP9F">
-      <img src="https://img.shields.io/badge/Discord-Join%20Us-7289da?logo=discord&logoColor=white" alt="Discord">
-    </a>
-    <a href="https://buymeacoffee.com/doezer">
-      <img src="https://img.shields.io/badge/Buy%20Me%20A%20Coffee-Donate-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy Me A Coffee">
+    <a href="https://codecov.io/gh/Jessomadic/Questarr">
+      <img src="https://codecov.io/gh/Jessomadic/Questarr/branch/main/graph/badge.svg" alt="Codecov">
     </a>
   </p>
 </div>
+
+> **About this fork:** This is an actively maintained fork of the original Questarr project. Development focuses on the Windows installer path, indexer search performance, download workflow improvements, and security hardening. See [What's new in this fork](#whats-new-in-this-fork) for the full list.
 
 ## Features
 
 - **🎮 Game Discovery**: Browse popular games, new releases, and upcoming titles via IGDB integration and xREL.to. Sync your Steam wishlist.
 - **📚 Library Management**: Track your game collection with status indicators (Wanted, Owned, Playing, Completed), user ratings, and Early Access badges.
-- **⬇️ Download Management**: Integrate with indexers (Prowlarr/Torznab/Newsznab), torrent/usenet downloaders (qBittorrent, Transmission, rTorrent / sabnzbd, nzbget), and optionally enable auto-download to get them right when they're there.
-- **🔍 Search & Filter**: Find games by genre, platform, and search terms. Automatically search for added games until available on your indexers. Blacklist unwanted releases and set preferred release groups and platforms.
-- **🗂️ Rich Metadata**: Game details enriched with IGDB, Steam, HowLongToBeat, PCGamingWiki links, and NexusMods pages, as well as trending mods (if applicable).
-- **📊 Stats Page**: Visualize your collection statistics, with Discord sharing support.
-- **📰 RSS Feeds**: Monitor releases from your favorite groups directly within the app.
-- **🔒 Privacy Focused**: No external dependencies (even google fonts are locally hosted) and hardened security (CSP, SSRF protection), as well as SSL support.
+- **⬇️ Download Management**: Integrate with indexers (Prowlarr/Torznab/Newznab) and torrent/usenet downloaders (qBittorrent, Transmission, rTorrent, SABnzbd, NZBGet). Optional auto-download fires the moment a release is found.
+- **🔀 Split Game / Updates downloads**: Pull the base game and ongoing updates through separate flows so update releases don't crowd out the initial download.
+- **🔍 Search & Filter**: Find games by genre, platform, and search terms. Automatic background search keeps wanted titles in the queue until a release lands. Blacklist unwanted releases and set preferred release groups and platforms.
+- **🗂️ Rich Metadata**: Game details enriched with IGDB, Steam, HowLongToBeat, PCGamingWiki, and NexusMods (including trending mods per game).
+- **📊 Stats Page**: Visualize your collection statistics.
+- **📰 RSS Feeds**: Monitor releases from your favorite groups directly within the app, with xREL.to releases matched to IGDB games.
+- **🔒 Privacy Focused**: No external CDN dependencies (Google Fonts are locally hosted), hardened security (CSP, SSRF protection, secret hardening), and SSL support.
 - **✨ Clean Interface**: UI optimized for browsing game covers and metadata, with light/dark mode.
 
 ## Screenshots
@@ -58,7 +49,7 @@ Your central hub for recent activity, collection overview and downloading availa
 
 <p float="left">
   <a href="images/Screenshots/game_details.png"><img src="images/Screenshots/game_details.png" width="49%" /></a>
-  <a href="images/Screenshots/download_modal.png"><img src="images/Screenshots/download_modal.png" width="49%" /></a> 
+  <a href="images/Screenshots/download_modal.png"><img src="images/Screenshots/download_modal.png" width="49%" /></a>
 </p>
 
 ### Discover Games
@@ -67,7 +58,7 @@ Browse and find new games to add to your collection.
 
 <p float="left">
   <a href="images/Screenshots/discover.png"><img src="images/Screenshots/discover.png" width="49%" /></a>
-  <a href="images/Screenshots/xrelto.png"><img src="images/Screenshots/xrelto.png" width="49%" /></a> 
+  <a href="images/Screenshots/xrelto.png"><img src="images/Screenshots/xrelto.png" width="49%" /></a>
 </p>
 
 ### Library & Wishlist
@@ -76,7 +67,7 @@ Manage your wanted and owned games.
 
 <p float="left">
   <a href="images/Screenshots/library.png"><img src="images/Screenshots/library.png" width="49%" /></a>
-  <a href="images/Screenshots/wishlist.png"><img src="images/Screenshots/wishlist.png" width="49%" /></a> 
+  <a href="images/Screenshots/wishlist.png"><img src="images/Screenshots/wishlist.png" width="49%" /></a>
 </p>
 
 ### Calendar
@@ -102,7 +93,7 @@ Custom RSS feeds and xRel.to flux matched to IGDB games directly into the app
 
 <p float="left">
   <a href="images/Screenshots/rss.png"><img src="images/Screenshots/rss.png" width="49%" /></a>
-  <a href="images/Screenshots/xrelto.png"><img src="images/Screenshots/xrelto.png" width="49%" /></a> 
+  <a href="images/Screenshots/xrelto.png"><img src="images/Screenshots/xrelto.png" width="49%" /></a>
 </p>
 
 ### Settings
@@ -111,7 +102,7 @@ Configure indexers, downloaders, and application preferences.
 
 <p float="left">
   <a href="images/Screenshots/indexers.png"><img src="images/Screenshots/indexers.png" width="49%" /></a>
-  <a href="images/Screenshots/downloaders.png"><img src="images/Screenshots/downloaders.png" width="49%" /></a> 
+  <a href="images/Screenshots/downloaders.png"><img src="images/Screenshots/downloaders.png" width="49%" /></a>
 </p>
 
 <a href="images/Screenshots/settings.png"><img src="images/Screenshots/settings.png" /></a>
@@ -135,102 +126,71 @@ Configure indexers, downloaders, and application preferences.
 - **Backend**: Node.js, Express, TypeScript
 - **Database**: SQLite with Drizzle ORM
 - **APIs**: IGDB (game metadata), Torznab/Newznab (indexer search), HowLongToBeat, PCGamingWiki, NexusMods, xREL.to
-- **AIs usage**:
-  - Claude and Github Copilot are used for AI-Assisted coding, internal code reviews, PR cleanup (Gemini previously). Eventually automated coding and troubleshooting for small tasks.
-  - Gemini & Codex are used for automated code reviews, and brainstorming from time to time.
-  - Google Jules was previously used for light periodical refactoring
+- **AI assistance**: Claude and Codex are used for AI-assisted coding, code review, and automation of small tasks.
 
 ## Installation
 
-### Using Docker (Recommended)
+### Windows Installer (Recommended)
 
-Docker is the easiest way to deploy Questarr with all dependencies included. Questarr uses a SQLite database which is self-contained in the application container.
+The Windows release workflow builds an x64 installer on `windows-latest`. The installer:
 
-#### Fresh Install
+- Adds Questarr as a Windows service that starts with the OS
+- Creates an inbound Windows Firewall rule for the bundled runtime
+- Stores runtime data under `C:\ProgramData\Questarr`
+- Handles upgrades cleanly (the service is stopped before files are replaced)
+- Supports auto-update with prerelease opt-in via the in-app updater
 
-**Option 1: One-liner (Simplest)**
+Grab the latest installer from the [Releases page](https://github.com/Jessomadic/Questarr/releases) and run it. After installation, open `http://localhost:5000` in your browser.
 
-```bash
-docker run -d -p 5000:5000 -v ./data:/app/data --name questarr ghcr.io/doezer/questarr:latest
-```
+### Manual Installation (npm)
 
-**Option 2: Docker Compose**
+For development or custom deployments.
 
-1. **Create a `docker-compose.yml` file:**
-
-   ```yaml
-   services:
-     app:
-       image: ghcr.io/doezer/questarr:latest
-       ports:
-         - "5000:5000"
-       volumes:
-         - ./data:/app/data
-       environment:
-         - SQLITE_DB_PATH=/app/data/sqlite.db
-       restart: unless-stopped
-   ```
-
-2. **Start the application:**
+1. **Clone and install dependencies:**
 
    ```bash
-   docker compose up -d
+   git clone https://github.com/Jessomadic/Questarr.git
+   cd Questarr
+   npm install
    ```
 
-3. **Access the application:**
+2. **Configure environment variables in `.env`:**
+   See `.env.example` for available variables.
+
+3. **Initialize the database:**
+
+   ```bash
+   npm run db:migrate
+   ```
+
+4. **Development mode (hot reload):**
+
+   ```bash
+   npm run dev
+   ```
+
+5. **Production build & start:**
+
+   ```bash
+   npm run build
+   npm start
+   ```
+
+6. **Access the application:**
    Open your browser to `http://localhost:5000`
-
-#### Upgrading from v1.0 (PostgreSQL)
-
-If you are upgrading from an older version that used PostgreSQL, you need to migrate your data.
-
-1.  **Stop your current application:**
-
-    ```bash
-    docker compose down
-    ```
-
-2.  **Get the migration tools:**
-    Download the [`docker-compose.migrate.yml`](https://raw.githubusercontent.com/Doezer/Questarr/main/docker-compose.migrate.yml) file to your directory.
-
-3.  **Run the migration:**
-    This command spins up your old database and converts the data to the new format automatically.
-
-    ```bash
-    docker compose -f docker-compose.migrate.yml up --abort-on-container-exit
-    ```
-
-4.  **Update your deployment:**
-    Replace your `docker-compose.yml` with the new version (see "Fresh Install" above).
-
-5.  **Start the new version:**
-    ```bash
-    docker compose up -d
-    ```
-
-See [docs/MIGRATION.md](docs/MIGRATION.md) for more details.
-
-### Windows Installer Release
-
-The Windows release workflow builds an x64 installer on `windows-latest`.
-The installer adds Questarr as a Windows service, creates an inbound Windows
-Firewall rule for the bundled runtime, and stores runtime data under
-`C:\ProgramData\Questarr`.
 
 ## Configuration
 
 1. **First-time setup:**
+   - Create your admin account
+   - Configure the IGDB credentials
 
-- Create your admin account
-- Configure the IGDB credentials
+2. Once logged-in:
+   - Configure indexers
+   - Add downloaders
+   - Add games!
 
-Once logged-in:
-
-- Configure indexers
-- Add downloaders
-- Add games!
-
-See [Configuration on the Wiki](https://github.com/Doezer/Questarr/wiki/Configuring-the-application#configure-app-behavior-in-settings--general) for more detailed info.
+See [Configuration on the Wiki](https://github.com/Jessomadic/Questarr/wiki/Configuring-the-application#configure-app-behavior-in-settings--general) for more detailed info.
 
 <details>
 <summary><b>Getting IGDB API Credentials</b></summary>
@@ -250,84 +210,49 @@ IGDB provides game metadata (covers, descriptions, ratings, release dates, etc.)
 
 </details>
 
-<details>
-<summary><b>Advanced usage</b></summary>
+## What's new in this fork
 
-### Docker compose
+This fork has been actively developed since branching from the upstream project. Highlights:
 
-This is mainly for users who want the latest commit (e.g when trying out fixes for an issue) or contributing users.
+### Platform & deployment
 
-1. **Clone the repository:**
+- **Windows installer release pipeline** — x64 installer with service registration, firewall rule, and upgrade-safe service stop
+- **Auto-updater** with restart handling and prerelease channel
+- **Descriptive GitHub release titles and notes** generated from commits
+- **Windows CI job** for build + tests in addition to Linux
 
-```bash
-git clone https://github.com/Doezer/Questarr.git
-cd Questarr
-```
+### Search, downloads & releases
 
-1. **Configure the application:**
-   Edit `docker-compose.yml` directly if you need to setup a specific environment.
+- **Split Download Game vs. Download Updates** so the initial release and update releases use independent flows
+- **Bounded indexer search latency** via conservative request timeouts
+- **Search status UI** with a fix for the cache 500 caused by Date-bound queries
+- **Dashboard search preloading** to make first results feel instant
+- **xREL.to RIP search fix** and improved upstream-fix cherry-picks
+- **Search title matching** improvements
+- **NZB profiles with custom formats** for finer-grained Usenet pickups
+- **SABnzbd extraction handback** with layered/nested archive support
 
-1. **Build and start the containers:**
+### Stability & security
 
-```bash
-docker-compose up -d
-```
+- **Foundation stabilization** pass
+- **Auth secret hardening** and updater security tightening
+- **StepSecurity workflow hardening** and dependency vulnerability fixes
+- **Pinned React-runtime deps** to known-good versions to stop runtime breakage
+- **Disabled Docker CI build** — this fork no longer ships Docker images
 
-1. **Access the application:**
-   Open your browser to `http://localhost:5000`
+### Bug fixes
 
-### **Update to latest version for Docker**
-
-Your database content will be kept.
-
-```bash
-git pull
-docker-compose down
-docker-compose build --no-cache
-docker-compose up -d
-```
-
-### Manual Installation (npm) - NOT RECOMMENDED
-
-For development or custom deployments without Docker.
-
-1. **Clone and install dependencies:**
-
-```bash
-git clone https://github.com/Doezer/Questarr.git
-npm install
-```
-
-2. **Configure environment variables in `.env`:**
-   See the .env.example for available variables.
-
-3. **Initialize the database:**
-   This will run available migration files.
-
-```bash
-npm run db:migrate
-```
-
-5. **Development mode (with hot reload):**
-
-```bash
-npm run dev
-```
-
-6. **Access the application:**
-   Open your browser to `http://localhost:5000`
-
-</details>
+- Game download dialog loading
+- Search 500 from Date-bound cache query
 
 ## Troubleshooting
 
-See [Troubleshooting on the Wiki](https://github.com/Doezer/Questarr/wiki/Troubleshooting)
+See [Troubleshooting on the Wiki](https://github.com/Jessomadic/Questarr/wiki/Troubleshooting).
 
 ### Getting Help
 
-- **Issues**: [GitHub Issues](https://github.com/Doezer/Questarr/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/Doezer/Questarr/discussions)
-- **Discord**: [Join our Server](https://discord.gg/STkp86wP9F)
+- **Issues**: [GitHub Issues](https://github.com/Jessomadic/Questarr/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/Jessomadic/Questarr/discussions)
 
 ## Contributing
 
@@ -335,8 +260,8 @@ See [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) for guidelines on how to 
 
 ## Contributors
 
-<a href="https://github.com/Doezer/Questarr/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=Doezer/Questarr" />
+<a href="https://github.com/Jessomadic/Questarr/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=Jessomadic/Questarr" />
 </a>
 
 Made with [contrib.rocks](https://contrib.rocks).

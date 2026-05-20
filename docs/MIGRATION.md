@@ -22,7 +22,7 @@ The migration tool is compatible with all Questarr versions from v1.0.0 onwards.
 2.  **Run the migration:**
     This special compose file spins up your old database and the new migration tool. It will automatically initialize the SQLite database (if it doesn't exist) and copy your data.
 
-    You can download the [docker-compose.migrate.yml](https://raw.githubusercontent.com/Doezer/Questarr/main/docker-compose.migrate.yml) here.
+    You can download the [docker-compose.migrate.yml](https://raw.githubusercontent.com/Jessomadic/Questarr/main/docker-compose.migrate.yml) here.
 
     ```bash
     docker compose -f docker-compose.migrate.yml up --abort-on-container-exit
@@ -37,7 +37,7 @@ The migration tool is compatible with all Questarr versions from v1.0.0 onwards.
     ```yaml
     services:
         app:
-            image: ghcr.io/doezer/questarr:latest
+            build: .
             ports:
                 - "5000:5000"
             volumes:
@@ -55,10 +55,11 @@ The migration tool is compatible with all Questarr versions from v1.0.0 onwards.
 
     At this point, check that everything is as expected, and you are free to remove the db and the migrator from your docker project. Just add `--remove-orphans` to the previous command (when starting the container).
 
-Alternatively, you can run Questarr directly with Docker:
+Alternatively, you can build and run Questarr directly with Docker:
 
 ```bash
-docker run -d -p 5000:5000 -v ./data:/app/data ghcr.io/doezer/questarr:latest
+docker build -t questarr .
+docker run -d -p 5000:5000 -v ./data:/app/data questarr
 ```
 
 ## Troubleshooting

@@ -16,7 +16,7 @@ services:
 
   # The migrator service (your app)
   migrator:
-    image: ghcr.io/doezer/questarr:latest
+    build: .
     environment:
       - NODE_ENV=production
       - DATABASE_URL=postgresql://postgres:password@db:5432/questarr

@@ -28,9 +28,6 @@ interface GameCarouselSectionProps {
   isDiscovery?: boolean;
 }
 
-// ⚡ Bolt: Using React.memo to prevent this component from re-rendering if its props
-// have not changed. This is effective because parent components now pass memoized
-// functions (via useCallback), preventing unnecessary re-renders for the entire section.
 const GameCarouselSection = ({
   title,
   queryKey,
