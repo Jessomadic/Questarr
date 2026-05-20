@@ -16,8 +16,12 @@ on:
     branches:
       - main
       - "codex/**"
+      - "claude/**"
     tags:
       - "v*"
+  pull_request:
+    branches:
+      - main
   release:
     types:
       - published
@@ -36,7 +40,7 @@ jobs:
       DOTNET_VERSION: 8.0.x
       INPUT_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || '' }}
       RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
-      PRERELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.prerelease) || (github.event_name == 'release' && github.event.release.prerelease) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/codex/')) || false }}
+      PRERELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.prerelease) || (github.event_name == 'release' && github.event.release.prerelease) || (github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/codex/') || startsWith(github.ref, 'refs/heads/claude/'))) || github.event_name == 'pull_request' || false }}
 
     steps:
       - name: Checkout code
@@ -335,6 +339,7 @@ jobs:
           if-no-files-found: error
 
       - name: Create or update GitHub release
+        if: github.event_name != 'pull_request'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
