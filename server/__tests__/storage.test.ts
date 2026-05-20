@@ -202,6 +202,39 @@ describe("MemStorage", () => {
       expect(removed).toBe(false);
     });
 
+    it("should toggle the monitored flag on an existing game", async () => {
+      const game = await storage.addGame({
+        title: "Watched Game",
+        igdbId: 4001,
+        status: "wanted",
+        userId: "user-1",
+        hidden: false,
+        monitored: false,
+      });
+
+      const enabled = await storage.updateGameMonitored(game.id, true);
+      expect(enabled?.monitored).toBe(true);
+
+      const disabled = await storage.updateGameMonitored(game.id, false);
+      expect(disabled?.monitored).toBe(false);
+    });
+
+    it("should return undefined when updateGameMonitored is called for a missing game", async () => {
+      const result = await storage.updateGameMonitored("missing-id", true);
+      expect(result).toBeUndefined();
+    });
+
+    it("should default new games to monitored=false when InsertGame omits the flag", async () => {
+      const game = await storage.addGame({
+        title: "Default Monitored",
+        igdbId: 4002,
+        status: "wanted",
+        userId: "user-1",
+        hidden: false,
+      });
+      expect(game.monitored).toBe(false);
+    });
+
     it("should set and update user rating", async () => {
       const game = await storage.addGame({
         title: "Rated Game",

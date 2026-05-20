@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { getNextStatusLabel, safeUrl } from "../src/lib/utils";
+import { getNextStatusLabel, mapGameToInsertGame, safeUrl } from "../src/lib/utils";
+import type { Game } from "@shared/schema";
 
 describe("safeUrl", () => {
   it("should return the original URL if it uses http protocol", () => {
@@ -49,5 +50,39 @@ describe("getNextStatusLabel", () => {
 
   it("returns Wanted when current status is completed", () => {
     expect(getNextStatusLabel("completed")).toBe("Wanted");
+  });
+});
+
+describe("mapGameToInsertGame", () => {
+  const baseGame = (over: Partial<Game> = {}): Game =>
+    ({
+      id: "g-1",
+      igdbId: 100,
+      title: "Test Title",
+      status: "wanted",
+      source: "api",
+      ...over,
+    }) as Game;
+
+  it("carries the monitored flag through when set on the source game", () => {
+    const insert = mapGameToInsertGame(baseGame({ monitored: true }));
+    expect(insert.monitored).toBe(true);
+  });
+
+  it("defaults monitored to false when the source game omits the field", () => {
+    const insert = mapGameToInsertGame(baseGame());
+    expect(insert.monitored).toBe(false);
+  });
+
+  it("defaults monitored to false when the source game has monitored=null", () => {
+    const insert = mapGameToInsertGame(baseGame({ monitored: null as never }));
+    expect(insert.monitored).toBe(false);
+  });
+
+  it("normalizes a missing release date to null and boolean flags to false", () => {
+    const insert = mapGameToInsertGame(baseGame({ releaseDate: undefined as never }));
+    expect(insert.releaseDate).toBeNull();
+    expect(insert.hidden).toBe(false);
+    expect(insert.earlyAccess).toBe(false);
   });
 });

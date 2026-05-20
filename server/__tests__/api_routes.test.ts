@@ -2138,7 +2138,21 @@ describe("API Routes - Extended Coverage", () => {
   });
 
   describe("POST /api/search/preload", () => {
+    // A non-empty xREL response satisfies the preload's PreDB-presence check
+    // so the search-skipping branches don't kick in for these baseline tests.
+    const xrelHit = [
+      {
+        id: "xrel-1",
+        dirname: "Test.Game-CODEX",
+        link_href: "https://www.xrel.to/release/1.html",
+        time: 1,
+        group_name: "CODEX",
+        source: "scene",
+      },
+    ] as never;
+
     it("should preload visible user games into the search cache", async () => {
+      vi.mocked(xrelClient.searchReleases).mockResolvedValue(xrelHit);
       vi.mocked(storage.getGame)
         .mockResolvedValueOnce({ id: "game-1", userId: "user-1", title: "Game One" } as any)
         .mockResolvedValueOnce({ id: "game-2", userId: "user-1", title: "Game Two" } as any);
@@ -2160,6 +2174,7 @@ describe("API Routes - Extended Coverage", () => {
     });
 
     it("should skip games whose cached results are still fresh", async () => {
+      vi.mocked(xrelClient.searchReleases).mockResolvedValue(xrelHit);
       vi.mocked(storage.getGame)
         .mockResolvedValueOnce({ id: "game-1", userId: "user-1", title: "Game One" } as any)
         .mockResolvedValueOnce({ id: "game-2", userId: "user-1", title: "Game Two" } as any);
@@ -2192,6 +2207,7 @@ describe("API Routes - Extended Coverage", () => {
     });
 
     it("should re-search fresh-cached games when force is set", async () => {
+      vi.mocked(xrelClient.searchReleases).mockResolvedValue(xrelHit);
       vi.mocked(storage.getGame).mockResolvedValueOnce({
         id: "game-1",
         userId: "user-1",
@@ -2229,6 +2245,84 @@ describe("API Routes - Extended Coverage", () => {
       expect(response.status).toBe(200);
       expect(response.body).toMatchObject({ requested: 2, searched: 0, skipped: 2 });
       expect(searchAllIndexers).not.toHaveBeenCalled();
+    });
+
+    it("counts unreleased games separately and does not hit any indexer for them", async () => {
+      vi.mocked(xrelClient.searchReleases).mockResolvedValue(xrelHit);
+      const futureIso = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      vi.mocked(storage.getGame).mockResolvedValueOnce({
+        id: "game-future",
+        userId: "user-1",
+        title: "Future Game",
+        releaseDate: futureIso,
+      } as any);
+
+      const response = await request(app)
+        .post("/api/search/preload")
+        .send({ gameIds: ["game-future"] });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        requested: 1,
+        searched: 0,
+        skippedUnreleased: 1,
+        skippedNoXrel: 0,
+      });
+      // The unreleased game short-circuits before xREL is even queried.
+      expect(xrelClient.searchReleases).not.toHaveBeenCalled();
+      expect(searchAllIndexers).not.toHaveBeenCalled();
+    });
+
+    it("counts games with no xREL PreDB entries as skippedNoXrel and skips indexer search", async () => {
+      vi.mocked(xrelClient.searchReleases).mockResolvedValue([] as never);
+      vi.mocked(storage.getGame).mockResolvedValueOnce({
+        id: "game-no-xrel",
+        userId: "user-1",
+        title: "Obscure Game",
+      } as any);
+
+      const response = await request(app)
+        .post("/api/search/preload")
+        .send({ gameIds: ["game-no-xrel"] });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        requested: 1,
+        searched: 0,
+        skippedNoXrel: 1,
+      });
+      expect(xrelClient.searchReleases).toHaveBeenCalledTimes(1);
+      expect(searchAllIndexers).not.toHaveBeenCalled();
+    });
+
+    it("treats xREL preflight failures as non-fatal and still runs the indexer search", async () => {
+      vi.mocked(xrelClient.searchReleases).mockRejectedValue(new Error("xREL down"));
+      vi.mocked(storage.getGame).mockResolvedValueOnce({
+        id: "game-xrel-err",
+        userId: "user-1",
+        title: "Resilient Game",
+      } as any);
+      vi.mocked(searchAllIndexers).mockResolvedValue({
+        items: [],
+        total: 0,
+        errors: [],
+        diagnostics: { attempts: [] },
+      });
+
+      const response = await request(app)
+        .post("/api/search/preload")
+        .send({ gameIds: ["game-xrel-err"] });
+
+      expect(response.status).toBe(200);
+      // The xREL preflight failure must NOT count as skippedNoXrel; the game
+      // proceeds into the indexer search instead.
+      expect(response.body.skippedNoXrel).toBe(0);
+      expect(response.body.requested).toBe(1);
+      // Either searched or cached, but not skipped — proves the catch fell
+      // through to the indexer search path rather than short-circuiting.
+      expect(response.body.searched + response.body.cached).toBe(1);
+      expect(xrelClient.searchReleases).toHaveBeenCalled();
+      expect(searchAllIndexers).toHaveBeenCalled();
     });
   });
 

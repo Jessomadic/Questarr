@@ -66,6 +66,15 @@ describe("ViewControlsToolbar", () => {
     expect(onViewModeChange).toHaveBeenCalledWith("list");
   });
 
+  it("calls onViewModeChange with 'grid' when the grid toggle is clicked from list mode", () => {
+    const onViewModeChange = vi.fn();
+    render(
+      <ViewControlsToolbar {...defaultProps} viewMode="list" onViewModeChange={onViewModeChange} />
+    );
+    fireEvent.click(screen.getByLabelText("Grid view"));
+    expect(onViewModeChange).toHaveBeenCalledWith("grid");
+  });
+
   it("shows current density label in list mode trigger button", () => {
     render(<ViewControlsToolbar {...defaultProps} viewMode="list" listDensity="compact" />);
     // The trigger button span shows the current density
