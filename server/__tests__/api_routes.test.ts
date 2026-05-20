@@ -66,6 +66,7 @@ vi.mock("../storage.js", () => ({
     updateUserSettings: vi.fn().mockResolvedValue({}),
     updateGameStatus: vi.fn(),
     updateGameHidden: vi.fn(),
+    updateGameMonitored: vi.fn(),
     updateGameUserRating: vi.fn(),
     updateGameSearchResultsAvailable: vi.fn().mockResolvedValue(undefined),
     updateUserPassword: vi.fn(),
@@ -737,6 +738,54 @@ describe("API Routes - Extended Coverage", () => {
         .patch(`/api/games/${gameId}/hidden`)
         .send({ hidden: true });
       expect(response.status).toBe(200);
+    });
+  });
+
+  describe("PATCH /api/games/:id/monitored", () => {
+    const gameId = "123e4567-e89b-12d3-a456-426614174000";
+
+    it("toggles the monitored flag and returns the updated game", async () => {
+      const updatedGame = { id: gameId, monitored: true };
+      vi.mocked(storage.updateGameMonitored).mockResolvedValue(updatedGame as unknown as Game);
+
+      const response = await request(app)
+        .patch(`/api/games/${gameId}/monitored`)
+        .send({ monitored: true });
+
+      expect(response.status).toBe(200);
+      expect(storage.updateGameMonitored).toHaveBeenCalledWith(gameId, true);
+      expect(response.body.monitored).toBe(true);
+    });
+
+    it("supports turning monitoring off", async () => {
+      const updatedGame = { id: gameId, monitored: false };
+      vi.mocked(storage.updateGameMonitored).mockResolvedValue(updatedGame as unknown as Game);
+
+      const response = await request(app)
+        .patch(`/api/games/${gameId}/monitored`)
+        .send({ monitored: false });
+
+      expect(response.status).toBe(200);
+      expect(storage.updateGameMonitored).toHaveBeenCalledWith(gameId, false);
+    });
+
+    it("rejects a non-boolean monitored field with 400", async () => {
+      const response = await request(app)
+        .patch(`/api/games/${gameId}/monitored`)
+        .send({ monitored: "yes" });
+
+      expect(response.status).toBe(400);
+      expect(storage.updateGameMonitored).not.toHaveBeenCalled();
+    });
+
+    it("returns 500 when storage throws", async () => {
+      vi.mocked(storage.updateGameMonitored).mockRejectedValueOnce(new Error("db down"));
+
+      const response = await request(app)
+        .patch(`/api/games/${gameId}/monitored`)
+        .send({ monitored: true });
+
+      expect(response.status).toBe(500);
     });
   });
 
