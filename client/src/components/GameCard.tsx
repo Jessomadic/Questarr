@@ -179,7 +179,7 @@ const GameCard = ({
           )}
         </div>
         <SearchResultsBadge visible={game.searchResultsAvailable ?? false} />
-        <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200 rounded-t-md flex items-center justify-center gap-2">
+        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200 rounded-t-md flex items-end justify-center gap-2 p-3">
           {isDiscovery && (
             <Tooltip>
               <TooltipTrigger asChild>

@@ -665,8 +665,19 @@ export default function GameDownloadDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-6xl max-h-[90vh] flex flex-col ">
         <DialogHeader className="flex-shrink-0">
-          <DialogTitle>
-            {isUpdatesMode ? `Download Updates — ${game.title}` : `Download ${game.title}`}
+          <div
+            className="hf-mono mb-1"
+            style={{
+              fontSize: 10.5,
+              letterSpacing: ".12em",
+              color: "var(--hf-fg-3)",
+              textTransform: "uppercase",
+            }}
+          >
+            {isUpdatesMode ? "Download · updates" : "Download · releases"}
+          </div>
+          <DialogTitle className="hf-display" style={{ fontSize: 20, fontWeight: 600 }}>
+            {game.title}
           </DialogTitle>
           <DialogDescription>
             {isUpdatesMode ? (
