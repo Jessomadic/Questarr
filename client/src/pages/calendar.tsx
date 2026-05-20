@@ -192,7 +192,7 @@ export default function CalendarPage() {
     <div className="h-full overflow-auto p-6">
       <div className="space-y-3 mb-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Release Calendar</h1>
+          <h1 className="hf-page-h1">Release Calendar</h1>
           <p className="text-muted-foreground text-sm mt-0.5">Track upcoming game releases</p>
         </div>
         <PageToolbar

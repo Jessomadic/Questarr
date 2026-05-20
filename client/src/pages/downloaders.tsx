@@ -364,7 +364,7 @@ export default function DownloadersPage() {
     <div className="h-full overflow-auto p-6">
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Downloaders</h1>
+          <h1 className="hf-page-h1">Downloaders</h1>
           <p className="text-muted-foreground text-sm mt-0.5">
             Manage download clients for automated downloads. Downloads are sent to enabled clients
             in priority order (lowest number first), with automatic fallback if a client fails.

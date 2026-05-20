@@ -143,7 +143,7 @@ export default function WishlistPage() {
     <div className="h-full overflow-auto p-6">
       <div className="space-y-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Wishlist</h1>
+          <h1 className="hf-page-h1">Wishlist</h1>
           {games.length > 0 && (
             <p className="text-sm text-muted-foreground mt-0.5">
               <span className="font-medium text-foreground">{games.length}</span> game

@@ -876,6 +876,25 @@
   background: var(--hf-accent-soft);
 }
 
+/* page-level heading helper */
+.hf-page-h1 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  color: var(--hf-fg);
+  margin: 0;
+}
+.hf-page-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--hf-fg-3);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+
 /* utility */
 .hf-row {
   display: flex;

@@ -405,7 +405,7 @@ export default function IndexersPage() {
     <div className="h-full overflow-auto p-6">
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Indexers</h1>
+          <h1 className="hf-page-h1">Indexers</h1>
           <p className="text-muted-foreground text-sm mt-0.5">
             Manage Torznab and Newznab indexers for game discovery
           </p>
