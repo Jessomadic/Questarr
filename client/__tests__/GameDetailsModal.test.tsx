@@ -523,23 +523,25 @@ describe("GameDetailsModal", () => {
     });
   });
 
-  describe("SourceBadge variants", () => {
-    it("shows 'Steam Wishlist' badge when source is steam", () => {
+  describe("Source eyebrow", () => {
+    it("shows 'IMPORTED · STEAM' eyebrow when source is steam", () => {
       renderComponent({ ...mockGame, source: "steam" } as unknown as import("@shared/schema").Game);
-      expect(screen.getByText("Steam Wishlist")).toBeInTheDocument();
+      expect(screen.getByText("IMPORTED · STEAM")).toBeInTheDocument();
     });
 
-    it("shows 'Via API' badge when source is api", () => {
+    it("shows 'IMPORTED · API' eyebrow when source is api", () => {
       renderComponent({ ...mockGame, source: "api" } as unknown as import("@shared/schema").Game);
-      expect(screen.getByText("Via API")).toBeInTheDocument();
+      expect(screen.getByText("IMPORTED · API")).toBeInTheDocument();
     });
 
-    it("shows 'Added Manually' badge when source is manual", () => {
+    it("renders the hero without a source eyebrow when source is manual", () => {
       renderComponent({
         ...mockGame,
         source: "manual",
       } as unknown as import("@shared/schema").Game);
-      expect(screen.getByText("Added Manually")).toBeInTheDocument();
+      // No prefix eyebrow for manually-added games; the source-imported eyebrows
+      // surface only when the game was imported from an external source.
+      expect(screen.queryByText(/^IMPORTED ·/)).not.toBeInTheDocument();
     });
   });
 

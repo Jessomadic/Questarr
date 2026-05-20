@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Pause, ExternalLink, ArrowRight, RefreshCw, MoreHorizontal } from "lucide-react";
 import type { DownloadStatus, Game } from "@shared/schema";
+import { gradientForTitle } from "@/lib/cover-gradient";
 
 interface StorageInfo {
   downloaderId: string;
@@ -33,23 +34,6 @@ function formatEta(seconds: number | undefined): string {
   const h = Math.floor(m / 60);
   const rm = m % 60;
   return `${h}h ${rm}m`;
-}
-
-function gradientForTitle(title: string): { from: string; to: string; angle: number } {
-  // Deterministic gradient from the title string — used as a placeholder when no
-  // cover art is available (matches the design's per-game color treatment).
-  let hash = 0;
-  for (let i = 0; i < title.length; i++) {
-    hash = (hash << 5) - hash + title.charCodeAt(i);
-    hash |= 0;
-  }
-  const hue = Math.abs(hash) % 360;
-  const angle = 120 + (Math.abs(hash) % 60);
-  return {
-    from: `hsl(${hue}, 32%, 12%)`,
-    to: `hsl(${(hue + 24) % 360}, 56%, 38%)`,
-    angle,
-  };
 }
 
 interface CoverArtProps {

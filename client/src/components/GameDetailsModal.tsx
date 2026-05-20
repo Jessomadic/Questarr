@@ -14,7 +14,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
-  Calendar,
   Star,
   Monitor,
   Gamepad2,
@@ -24,9 +23,6 @@ import {
   Eye,
   EyeOff,
   X,
-  Search,
-  UserRound,
-  Zap,
   TrendingUp,
   Clock,
   HardDrive,
@@ -54,8 +50,8 @@ import { io } from "socket.io-client";
 import { useToast } from "@/hooks/use-toast";
 import { useHiddenMutation } from "@/hooks/use-hidden-mutation";
 import { type Game, type GameDownload } from "@shared/schema";
-import StatusBadge from "./StatusBadge";
 import GameDownloadDialog from "./GameDownloadDialog";
+import GameDetailsHero from "./GameDetailsHero";
 import { apiRequest } from "@/lib/queryClient";
 import { cn, safeUrl, formatBytes, isDiscoveryId } from "@/lib/utils";
 
@@ -195,33 +191,6 @@ function DownloadStatusIcon({ status }: { status: string }) {
     default:
       return <HardDrive className="w-4 h-4 text-muted-foreground" />;
   }
-}
-
-// ── Source badge ──────────────────────────────────────────────────────────────
-
-function SourceBadge({ source }: { source: string | null | undefined }) {
-  if (source === "steam") {
-    return (
-      <Badge variant="outline" className="gap-1.5 text-sky-400 border-sky-400/30">
-        <FaSteam size={11} />
-        Steam Wishlist
-      </Badge>
-    );
-  }
-  if (source === "api") {
-    return (
-      <Badge variant="outline" className="gap-1.5 text-purple-400 border-purple-400/30">
-        <Zap className="w-3 h-3" />
-        Via API
-      </Badge>
-    );
-  }
-  return (
-    <Badge variant="outline" className="gap-1.5 text-muted-foreground">
-      <UserRound className="w-3 h-3" />
-      Added Manually
-    </Badge>
-  );
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
@@ -514,155 +483,134 @@ export default function GameDetailsModal({ game, open, onOpenChange }: GameDetai
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
-          className="max-w-4xl max-h-[90vh] flex flex-col"
+          className="max-w-5xl max-h-[92vh] flex flex-col p-0 gap-0 overflow-hidden"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* ── Header ── */}
-          <DialogHeader className="flex-shrink-0 pb-0 pr-8">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex-1 min-w-0">
-                <DialogTitle
-                  className="text-2xl font-bold mb-2 leading-tight"
-                  data-testid={`text-game-title-${game.id}`}
-                >
-                  {game.title}
-                </DialogTitle>
-                <DialogDescription className="sr-only">
-                  Detailed information about {game.title}
-                </DialogDescription>
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status={game.status} />
-                  {game.earlyAccess && (
-                    <Badge className="text-xs bg-amber-500 border-amber-600 text-white">
-                      Early Access
-                    </Badge>
-                  )}
-                  {game.rating ? (
-                    <div className="flex items-center gap-1 text-sm">
-                      <Star className="w-4 h-4 text-accent" />
-                      <span data-testid={`text-rating-${game.id}`}>{game.rating}/10</span>
-                    </div>
-                  ) : null}
-                  {game.releaseDate && (
-                    <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                      <Calendar className="w-4 h-4" />
-                      <span data-testid={`text-release-date-${game.id}`}>
-                        {new Date(game.releaseDate).toLocaleDateString(undefined, {
-                          year: "numeric",
-                          month: "short",
-                          day: "numeric",
-                          timeZone: "UTC",
-                        })}
-                      </span>
-                    </div>
-                  )}
-                  {game.searchResultsAvailable && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Badge
-                          variant="outline"
-                          className="gap-1 border-violet-500 text-violet-400 cursor-default"
-                          data-testid={`badge-search-results-${game.id}`}
-                        >
-                          <Search className="w-3 h-3" />
-                          Results available
-                        </Badge>
-                      </TooltipTrigger>
-                      <TooltipContent>Downloads found on indexers</TooltipContent>
-                    </Tooltip>
-                  )}
-                  <SourceBadge source={game.source} />
-                </div>
-              </div>
-              {game.coverUrl && (
-                <div className="flex-shrink-0">
-                  <img
-                    src={game.coverUrl}
-                    alt={`${game.title} cover`}
-                    className="w-32 object-cover rounded-lg shadow-md"
-                    style={{ aspectRatio: "3/4" }}
-                    data-testid={`img-cover-${game.id}`}
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Quick Actions */}
-            <div className="flex flex-wrap gap-2 mt-3">
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-2"
-                onClick={() => {
-                  setDownloadMode("game");
-                  setDownloadOpen(true);
-                }}
-                data-testid="button-download-game"
-              >
-                <Download className="w-4 h-4" />
-                Download Game
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-2"
-                onClick={() => {
-                  setDownloadMode("updates");
-                  setDownloadOpen(true);
-                }}
-                data-testid="button-download-updates"
-              >
-                <RefreshCw className="w-4 h-4" />
-                Download Updates
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => hiddenMutation.mutate({ gameId: game.id, hidden: !game.hidden })}
-                disabled={hiddenMutation.isPending}
-                className="gap-2"
-                data-testid={`button-toggle-hidden-quick-${game.id}`}
-              >
-                {game.hidden ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                {hiddenMutation.isPending ? "Updating..." : game.hidden ? "Unhide" : "Hide"}
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => removeGameMutation.mutate(game.id)}
-                disabled={removeGameMutation.isPending}
-                className="gap-2"
-                data-testid={`button-remove-game-quick-${game.id}`}
-              >
-                <X className="w-4 h-4" />
-                {removeGameMutation.isPending ? "Removing..." : "Remove"}
-              </Button>
-            </div>
+          {/* sr-only title/desc for a11y — the visible title lives in the hero */}
+          <DialogHeader className="sr-only">
+            <DialogTitle>{game.title}</DialogTitle>
+            <DialogDescription>Detailed information about {game.title}</DialogDescription>
           </DialogHeader>
 
+          {/* ── Cinemascope hero ── */}
+          <GameDetailsHero
+            game={game}
+            actions={
+              <>
+                <button
+                  type="button"
+                  className="hf-btn primary"
+                  onClick={() => {
+                    setDownloadMode("game");
+                    setDownloadOpen(true);
+                  }}
+                  data-testid="button-download-game"
+                >
+                  <Download size={14} />
+                  Grab now
+                </button>
+                <button
+                  type="button"
+                  className="hf-btn"
+                  style={{
+                    background: "rgba(255,255,255,.12)",
+                    borderColor: "rgba(255,255,255,.2)",
+                    color: "white",
+                  }}
+                  onClick={() => {
+                    setDownloadMode("updates");
+                    setDownloadOpen(true);
+                  }}
+                  data-testid="button-download-updates"
+                >
+                  <RefreshCw size={13} />
+                  Download updates
+                </button>
+                <button
+                  type="button"
+                  className="hf-btn ghost"
+                  style={{
+                    borderColor: "rgba(255,255,255,.2)",
+                    color: "rgba(255,255,255,.9)",
+                  }}
+                  onClick={() => hiddenMutation.mutate({ gameId: game.id, hidden: !game.hidden })}
+                  disabled={hiddenMutation.isPending}
+                  data-testid={`button-toggle-hidden-quick-${game.id}`}
+                >
+                  {game.hidden ? <Eye size={13} /> : <EyeOff size={13} />}
+                  {game.hidden ? "Unhide" : "Hide"}
+                </button>
+                <button
+                  type="button"
+                  className="hf-btn ghost"
+                  style={{
+                    borderColor: "rgba(239,90,90,.4)",
+                    color: "rgba(255,170,170,.95)",
+                  }}
+                  onClick={() => removeGameMutation.mutate(game.id)}
+                  disabled={removeGameMutation.isPending}
+                  data-testid={`button-remove-game-quick-${game.id}`}
+                >
+                  <X size={13} />
+                  Remove
+                </button>
+              </>
+            }
+            status={
+              game.searchResultsAvailable ? (
+                <span data-testid={`badge-search-results-${game.id}`}>
+                  Releases <span style={{ color: "var(--hf-ok)" }}>available</span>
+                </span>
+              ) : undefined
+            }
+            eyebrow={
+              game.earlyAccess
+                ? "EARLY ACCESS"
+                : game.source && game.source !== "manual"
+                  ? `IMPORTED · ${String(game.source).toUpperCase()}`
+                  : null
+            }
+          />
+
           {/* ── Tabs ── */}
-          <Tabs defaultValue="overview" className="flex-1 flex flex-col min-h-0 mt-4">
-            <TabsList className="flex-shrink-0 w-full justify-start">
-              <TabsTrigger value="overview">Overview</TabsTrigger>
-              <TabsTrigger value="downloads">
-                Downloads
-                {gameDownloads.length > 0 && (
-                  <Badge variant="secondary" className="ml-1.5 px-1.5 py-0 text-xs">
-                    {gameDownloads.length}
-                  </Badge>
-                )}
+          <Tabs defaultValue="overview" className="flex-1 flex flex-col min-h-0">
+            <TabsList
+              className="hf-tabs-row flex-shrink-0 w-full justify-start rounded-none bg-transparent p-0 h-auto"
+              style={{ padding: "0 24px" }}
+            >
+              <TabsTrigger
+                value="overview"
+                className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none"
+              >
+                Overview
               </TabsTrigger>
-              <TabsTrigger value="media">
+              <TabsTrigger
+                value="downloads"
+                className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none"
+              >
+                Downloads
+                {gameDownloads.length > 0 && <span className="ct">{gameDownloads.length}</span>}
+              </TabsTrigger>
+              <TabsTrigger
+                value="media"
+                className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none"
+              >
                 Media
                 {game.screenshots && game.screenshots.length > 0 && (
-                  <Badge variant="secondary" className="ml-1.5 px-1.5 py-0 text-xs">
-                    {game.screenshots.length}
-                  </Badge>
+                  <span className="ct">{game.screenshots.length}</span>
                 )}
               </TabsTrigger>
-              <TabsTrigger value="links">Links & Ratings</TabsTrigger>
+              <TabsTrigger
+                value="links"
+                className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none"
+              >
+                Links &amp; Ratings
+              </TabsTrigger>
               {nexusDomain && (
-                <TabsTrigger value="mods">
+                <TabsTrigger
+                  value="mods"
+                  className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none"
+                >
                   <SiNexusmods className="h-3.5 w-3.5 text-amber-500 mr-1" />
                   Mods
                 </TabsTrigger>
@@ -670,7 +618,7 @@ export default function GameDetailsModal({ game, open, onOpenChange }: GameDetai
             </TabsList>
 
             {/* ── Overview tab ── */}
-            <TabsContent value="overview" className="flex-1 min-h-0">
+            <TabsContent value="overview" className="flex-1 min-h-0 px-6 pt-5">
               <ScrollArea className="h-full">
                 <div className="space-y-5 pr-4 pb-2">
                   {/* Summary */}
@@ -846,7 +794,7 @@ export default function GameDetailsModal({ game, open, onOpenChange }: GameDetai
             <TabsContent
               value="downloads"
               forceMount
-              className="flex-1 min-h-0 data-[state=inactive]:hidden"
+              className="flex-1 min-h-0 px-6 pt-5 data-[state=inactive]:hidden"
             >
               <ScrollArea className="h-full">
                 <div className="space-y-3 pr-4 pb-2">
@@ -927,7 +875,7 @@ export default function GameDetailsModal({ game, open, onOpenChange }: GameDetai
             <TabsContent
               value="media"
               forceMount
-              className="flex-1 min-h-0 data-[state=inactive]:hidden"
+              className="flex-1 min-h-0 px-6 pt-5 data-[state=inactive]:hidden"
             >
               <ScrollArea className="h-full">
                 <div className="pr-4 pb-2">
@@ -964,7 +912,7 @@ export default function GameDetailsModal({ game, open, onOpenChange }: GameDetai
             <TabsContent
               value="links"
               forceMount
-              className="flex-1 min-h-0 data-[state=inactive]:hidden"
+              className="flex-1 min-h-0 px-6 pt-5 data-[state=inactive]:hidden"
             >
               <ScrollArea className="h-full">
                 <div className="space-y-6 pr-4 pb-2">
@@ -1125,7 +1073,7 @@ export default function GameDetailsModal({ game, open, onOpenChange }: GameDetai
 
             {/* ── Mods tab ── */}
             {nexusDomain && (
-              <TabsContent value="mods" className="flex-1 min-h-0">
+              <TabsContent value="mods" className="flex-1 min-h-0 px-6 pt-5">
                 <ScrollArea className="h-full">
                   <div className="space-y-4 pr-4 pb-2">
                     <h3 className="font-semibold flex items-center gap-2">
