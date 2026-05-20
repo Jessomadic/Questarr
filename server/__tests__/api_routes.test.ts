@@ -3,6 +3,12 @@ import express, { type Request, type Response, type NextFunction } from "express
 import request from "supertest";
 import { registerRoutes, parseCategories } from "../routes.js";
 import { storage } from "../storage.js";
+import {
+  sensitiveEndpointLimiter,
+  authRateLimiter,
+  generalApiLimiter,
+  igdbRateLimiter,
+} from "../middleware.js";
 import { searchAllIndexers } from "../search.js";
 import { igdbClient, type IGDBGame } from "../igdb.js";
 import { type Game, type User, type Indexer, type Downloader } from "../../shared/schema.js";
@@ -288,6 +294,21 @@ describe("API Routes - Extended Coverage", () => {
     vi.mocked(storage.cleanupExpiredSearchResultCache).mockResolvedValue(0);
     vi.mocked(storage.setSearchResultCache).mockResolvedValue(undefined);
     vi.mocked(storage.deleteSearchResultCache).mockResolvedValue(undefined);
+    // Rate limiters are module-scoped, so their hit counters survive across
+    // tests. Drop every common loopback bucket so test order doesn't push
+    // later requests over the 30-per-minute (or other) thresholds.
+    const loopbackKeys = ["::ffff:127.0.0.1", "127.0.0.1", "::1"];
+    for (const limiter of [
+      sensitiveEndpointLimiter,
+      authRateLimiter,
+      generalApiLimiter,
+      igdbRateLimiter,
+    ]) {
+      const resetKey = (limiter as unknown as { resetKey?: (key: string) => void }).resetKey;
+      for (const key of loopbackKeys) {
+        resetKey?.(key);
+      }
+    }
     app = express();
     app.use(express.json());
     await registerRoutes(app);
