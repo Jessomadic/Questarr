@@ -687,7 +687,6 @@ export async function checkXrelReleases() {
       return;
     }
 
-    // ⚡ Bolt: Pre-process releases once to avoid redundant normalization in the nested loop
     const processedReleases = latestReleases.map((rel) => {
       const extTitleNorm = rel.ext_info?.title ? normalizeTitle(rel.ext_info.title) : null;
       const dirCleaned = cleanReleaseName(rel.dirname);

@@ -121,7 +121,7 @@ class HLTBClient {
         headers: {
           "Content-Type": "application/json",
           // Honest identifying User-Agent instead of random browser spoofing
-          "User-Agent": "Questarr game-manager/1.0 (https://github.com/doezer/questarr)",
+          "User-Agent": "Questarr game-manager/1.0 (https://github.com/Jessomadic/Questarr)",
           Referer: `${HLTB_BASE_URL}/`,
           Origin: HLTB_BASE_URL,
         },

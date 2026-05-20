@@ -89,7 +89,6 @@ export default function DiscoverPage() {
   const [hideOwned, setHideOwned] = useLocalStorageState("discoverHideOwned", false);
   const [hideWanted, setHideWanted] = useLocalStorageState("discoverHideWanted", false);
 
-  // ⚡ Bolt: Using the useDebounce hook to limit the frequency of API calls
   const debouncedGenre = useDebounce(selectedGenre, 300);
   const debouncedPlatform = useDebounce(selectedPlatform, 300);
   const { toast } = useToast();
@@ -327,8 +326,6 @@ export default function DiscoverPage() {
     },
   });
 
-  // ⚡ Bolt: Using useCallback to memoize event handlers, preventing unnecessary
-
   // re-renders in child components like `GameCard` that rely on stable function
 
   // references for their `React.memo` optimization.
@@ -415,10 +412,6 @@ export default function DiscoverPage() {
     [queryClient, hideGameMutation]
   );
 
-  // ⚡ Bolt: Memoizing fetch functions with `useCallback` ensures they have stable
-  // references across re-renders. This is critical for preventing child components
-  // like `GameCarouselSection` from re-rendering unnecessarily when they are
-  // wrapped in `React.memo` and receive these functions as props.
   const fetchPopularGames = useCallback(async (): Promise<Game[]> => {
     const response = await apiRequest("GET", "/api/igdb/popular?limit=20");
     const games = await response.json();

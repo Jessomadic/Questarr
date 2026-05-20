@@ -118,7 +118,7 @@ export default function SetupPage() {
               will be empty.
             </p>
             <a
-              href="https://github.com/Doezer/Questarr/blob/main/docs/MIGRATION.md"
+              href="https://github.com/Jessomadic/Questarr/blob/main/docs/MIGRATION.md"
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 font-semibold underline underline-offset-4 hover:text-amber-800 dark:hover:text-amber-300 transition-colors"

@@ -12,8 +12,6 @@ import { Suspense, lazy } from "react";
 import LoadingFallback from "@/components/LoadingFallback";
 import { ThemeProvider } from "next-themes";
 
-// ⚡ Bolt: Code splitting with React.lazy
-// This reduces the initial bundle size by loading pages only when needed.
 const Dashboard = lazy(() => import("@/components/Dashboard"));
 const DiscoverPage = lazy(() => import("@/pages/discover"));
 const SearchPage = lazy(() => import("@/pages/search"));
