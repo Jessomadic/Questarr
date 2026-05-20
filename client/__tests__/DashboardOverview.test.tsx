@@ -217,6 +217,26 @@ describe("DashboardOverview hero", () => {
 
     expect(screen.queryByText("Now downloading")).not.toBeInTheDocument();
   });
+
+  it("formats hours-long ETAs as 'Xh Ym' in the hero meta line", () => {
+    renderDashboard({
+      games: [baseGame({ id: "1", title: "Long Game", status: "downloading" })],
+      downloads: [
+        {
+          id: "dl-1",
+          name: "Long Game release",
+          status: "downloading",
+          progress: 5,
+          size: 100 * 1024 ** 3,
+          downloaded: 5 * 1024 ** 3,
+          // 2h 30m worth of seconds.
+          eta: 2 * 3600 + 30 * 60,
+        },
+      ],
+    });
+
+    expect(screen.getByText(/ETA 2h 30m/)).toBeInTheDocument();
+  });
 });
 
 describe("DashboardOverview queue table", () => {
