@@ -171,14 +171,23 @@ export default function Dashboard() {
         searched: number;
         cached: number;
         skipped: number;
+        skippedUnreleased?: number;
+        skippedNoXrel?: number;
         failed: number;
       }>;
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["/api/games"] });
+      const skipReasons = [
+        result.skippedUnreleased ? `${result.skippedUnreleased} unreleased` : null,
+        result.skippedNoXrel ? `${result.skippedNoXrel} not on xREL` : null,
+      ].filter(Boolean);
+      const skipSuffix = skipReasons.length > 0 ? ` (${skipReasons.join(", ")})` : "";
+      const totalSkipped =
+        result.skipped + (result.skippedUnreleased ?? 0) + (result.skippedNoXrel ?? 0);
       toast({
         title: "Search preload complete",
-        description: `${result.searched} searched, ${result.cached} already cached, ${result.skipped} skipped${result.failed ? `, ${result.failed} failed` : ""}.`,
+        description: `${result.searched} searched, ${result.cached} already cached, ${totalSkipped} skipped${skipSuffix}${result.failed ? `, ${result.failed} failed` : ""}.`,
       });
     },
     onError: (error: Error) => {

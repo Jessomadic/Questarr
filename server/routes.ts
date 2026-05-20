@@ -2896,13 +2896,55 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let searched = 0;
       let cached = 0;
       let skipped = 0;
+      let skippedUnreleased = 0;
+      let skippedNoXrel = 0;
       const errors: Array<{ gameId: string; title?: string; error: string }> = [];
+      const now = Date.now();
 
       for (const gameId of uniqueGameIds) {
         const game = await storage.getGame(gameId);
         if (!game || game.userId !== req.user!.id || game.hidden) {
           skipped++;
           continue;
+        }
+
+        // Skip games whose release date is still in the future. Bulk-searching
+        // unreleased games burns the indexer hourly budget for nothing.
+        if (game.releaseDate) {
+          const releaseTime = new Date(game.releaseDate).getTime();
+          if (Number.isFinite(releaseTime) && releaseTime > now) {
+            skippedUnreleased++;
+            continue;
+          }
+        }
+
+        // Skip games with no xREL PreDB entries. A released game with zero
+        // verified scene/p2p releases on xREL is overwhelmingly unlikely to
+        // turn up at a Torznab/Newznab indexer either, and the per-game
+        // indexer fan-out is expensive. We actively query xREL rather than
+        // inferring from the release date so that recently-released titles
+        // with PreDB entries still get searched.
+        try {
+          const xrelReleases = await xrelClient.searchReleases(game.title, {
+            scene: true,
+            p2p: true,
+            limit: 1,
+          });
+          if (xrelReleases.length === 0) {
+            skippedNoXrel++;
+            continue;
+          }
+        } catch (xrelError) {
+          // If xREL is unreachable / rate-limited, don't penalize the user —
+          // fall through and run the indexer search anyway.
+          routesLogger.warn(
+            {
+              gameId: game.id,
+              title: game.title,
+              error: xrelError instanceof Error ? xrelError.message : "Unknown error",
+            },
+            "xREL preflight failed during search preload, proceeding with indexer search"
+          );
         }
 
         try {
@@ -2950,6 +2992,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         searched,
         cached,
         skipped,
+        skippedUnreleased,
+        skippedNoXrel,
         failed: errors.length,
         errors,
         expiresInHours: 24,

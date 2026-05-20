@@ -122,7 +122,7 @@ export const games = sqliteTable("games", {
   earlyAccess: integer("early_access", { mode: "boolean" }).notNull().default(false),
   hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
   /** When true, Questarr auto-searches for releases of this game. */
-  monitored: integer("monitored", { mode: "boolean" }).notNull().default(true),
+  monitored: integer("monitored", { mode: "boolean" }).notNull().default(false),
   userRating: real("user_rating"),
   searchResultsAvailable: integer("search_results_available", { mode: "boolean" })
     .default(false)
@@ -283,7 +283,7 @@ export const insertGameSchema = createInsertSchema(games, {
     schema
       .nullable()
       .optional()
-      .transform((val) => val ?? true),
+      .transform((val) => val ?? false),
 }).omit({
   id: true,
   addedAt: true,

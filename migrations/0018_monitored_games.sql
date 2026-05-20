@@ -1,1 +1,1 @@
-ALTER TABLE `games` ADD `monitored` integer DEFAULT true NOT NULL;
+ALTER TABLE `games` ADD `monitored` integer DEFAULT false NOT NULL;

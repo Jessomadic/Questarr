@@ -50,14 +50,14 @@ export default function LibraryPage() {
   }, [libraryGames]);
 
   const monitoredCount = useMemo(
-    () => libraryGames.filter((g) => g.monitored ?? true).length,
+    () => libraryGames.filter((g) => g.monitored ?? false).length,
     [libraryGames]
   );
 
   const displayedGames = useMemo(() => {
     let result = libraryGames;
     if (statusFilter !== "all") result = result.filter((g) => g.status === statusFilter);
-    if (showMonitoredOnly) result = result.filter((g) => g.monitored ?? true);
+    if (showMonitoredOnly) result = result.filter((g) => g.monitored ?? false);
     if (showDownloadsOnly) result = result.filter((g) => downloadSummaries[g.id]);
     if (showUpdateAvailableOnly)
       result = result.filter((g) => downloadSummaries[g.id]?.hasUpdateDownload);

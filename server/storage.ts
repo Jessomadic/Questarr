@@ -458,7 +458,7 @@ export class MemStorage implements IStorage {
       originalReleaseDate: insertGame.originalReleaseDate || null,
       releaseStatus: insertGame.releaseStatus || "upcoming",
       earlyAccess: insertGame.earlyAccess ?? false,
-      monitored: insertGame.monitored ?? true,
+      monitored: insertGame.monitored ?? false,
       searchResultsAvailable: false,
       userRating: null,
       addedAt: new Date(),

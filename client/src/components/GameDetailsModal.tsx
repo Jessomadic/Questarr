@@ -527,7 +527,7 @@ export default function GameDetailsModal({ game, open, onOpenChange }: GameDetai
                   <RefreshCw size={13} />
                   Download updates
                 </button>
-                <MonitorBtn gameId={game.id} monitored={game.monitored ?? true} />
+                <MonitorBtn gameId={game.id} monitored={game.monitored ?? false} />
                 <button
                   type="button"
                   className="hf-btn ghost"

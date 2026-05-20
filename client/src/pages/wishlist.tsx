@@ -80,14 +80,14 @@ export default function WishlistPage() {
     let result = showDownloadsOnly
       ? wishlistGames.filter((g) => downloadSummaries[g.id])
       : wishlistGames;
-    if (showMonitoredOnly) result = result.filter((g) => g.monitored ?? true);
+    if (showMonitoredOnly) result = result.filter((g) => g.monitored ?? false);
     if (searchQuery)
       result = result.filter((g) => g.title.toLowerCase().includes(searchQuery.toLowerCase()));
     return result;
   }, [wishlistGames, showDownloadsOnly, showMonitoredOnly, downloadSummaries, searchQuery]);
 
   const monitoredCount = useMemo(
-    () => wishlistGames.filter((g) => g.monitored ?? true).length,
+    () => wishlistGames.filter((g) => g.monitored ?? false).length,
     [wishlistGames]
   );
 
