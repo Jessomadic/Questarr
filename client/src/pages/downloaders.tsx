@@ -1,11 +1,10 @@
 import { useMemo, useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, authHeaders } from "@/lib/queryClient";
-import { asZodType, cn, compareEnabledPriorityName } from "@/lib/utils";
-import { Plus, Edit, Trash2, Check, X, Activity } from "lucide-react";
+import { asZodType, compareEnabledPriorityName } from "@/lib/utils";
+import { Plus, Edit, Trash2, X, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
@@ -109,11 +108,352 @@ function PriorityControl({
   );
 }
 
+/** Parse a host from a URL for display; falls back to the raw value. */
+function hostFromUrl(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+/** Relative time formatter shared with the indexers table. */
+function formatRelative(value: Date | string | null | undefined): string {
+  if (!value) return "—";
+  const time = typeof value === "string" ? new Date(value).getTime() : value.getTime();
+  if (!Number.isFinite(time)) return "—";
+  const diffSec = Math.max(0, Math.floor((Date.now() - time) / 1000));
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay}d ago`;
+}
+
+const DOWNLOADER_TYPE_LABELS: Record<string, string> = {
+  qbittorrent: "qBittorrent",
+  transmission: "Transmission",
+  rtorrent: "rTorrent",
+  sabnzbd: "SABnzbd",
+  nzbget: "NZBGet",
+};
+
+function DownloaderRow({
+  downloader,
+  selected,
+  onSelect,
+  onTest,
+  onToggleEnabled,
+  onEdit,
+  onDelete,
+  onPriorityChange,
+  testing,
+}: {
+  downloader: Downloader;
+  selected: boolean;
+  onSelect: () => void;
+  onTest: () => void;
+  onToggleEnabled: (enabled: boolean) => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  onPriorityChange: (priority: number) => void;
+  testing: boolean;
+}) {
+  const host = hostFromUrl(downloader.url);
+  const typeLabel = DOWNLOADER_TYPE_LABELS[downloader.type] ?? downloader.type;
+  const isUsenet = isUsenetDownloader(downloader.type);
+  const statusTone = downloader.enabled ? "ok" : "";
+  const priorityPct = Math.max(2, Math.min(100, (downloader.priority / 50) * 100));
+  const initial = (downloader.name || "?").charAt(0).toUpperCase();
+
+  return (
+    <tr
+      className={selected ? "sel" : undefined}
+      onClick={onSelect}
+      style={{ cursor: "pointer" }}
+      data-testid={`row-downloader-${downloader.id}`}
+    >
+      <td onClick={(e) => e.stopPropagation()}>
+        <div
+          aria-hidden="true"
+          style={{
+            width: 26,
+            height: 26,
+            borderRadius: 6,
+            background: downloader.enabled
+              ? "linear-gradient(135deg, var(--hf-elev), var(--hf-elev-2))"
+              : "var(--hf-bg-2)",
+            border: "1px solid var(--hf-bd-2)",
+            display: "grid",
+            placeItems: "center",
+            fontFamily: "var(--font-display)",
+            fontWeight: 700,
+            fontSize: 12,
+            color: downloader.enabled ? "white" : "var(--hf-fg-3)",
+          }}
+        >
+          {initial}
+        </div>
+      </td>
+      <td>
+        <div style={{ fontWeight: 500, fontSize: 13 }}>{downloader.name}</div>
+        <div className="hf-mono" style={{ fontSize: 10.5, marginTop: 2, color: "var(--hf-fg-3)" }}>
+          {host}
+        </div>
+      </td>
+      <td>
+        <div className="flex flex-col gap-1">
+          <span className="hf-pill">{typeLabel}</span>
+          <span
+            className={`text-[10px] uppercase tracking-wider ${getDownloadTypeColor(isUsenet ? "usenet" : "torrent")}`}
+          >
+            {isUsenet ? "Usenet" : "Torrent"}
+          </span>
+        </div>
+      </td>
+      <td onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2">
+          <span
+            className={`hf-pill ${statusTone}`}
+            data-testid={`status-downloader-${downloader.id}`}
+          >
+            <span className="dot" />
+            {downloader.enabled ? "enabled" : "disabled"}
+          </span>
+          <Switch
+            checked={downloader.enabled}
+            onCheckedChange={onToggleEnabled}
+            data-testid={`switch-downloader-enabled-${downloader.id}`}
+            aria-label={`Toggle ${downloader.name}`}
+          />
+        </div>
+      </td>
+      <td className="hf-mono" style={{ fontSize: 11.5, color: "var(--hf-fg-2)" }}>
+        {downloader.category || <span style={{ color: "var(--hf-fg-3)" }}>—</span>}
+      </td>
+      <td onClick={(e) => e.stopPropagation()}>
+        <PriorityControl
+          id={downloader.id}
+          priority={downloader.priority}
+          onSave={(_id, priority) => onPriorityChange(priority)}
+        />
+        <div className="mt-1.5" style={{ width: 80 }}>
+          <div
+            style={{
+              height: 4,
+              background: "var(--hf-bg-2)",
+              borderRadius: 2,
+              overflow: "hidden",
+            }}
+          >
+            <div
+              style={{
+                width: `${priorityPct}%`,
+                height: "100%",
+                background: "var(--hf-accent)",
+              }}
+            />
+          </div>
+        </div>
+      </td>
+      <td onClick={(e) => e.stopPropagation()}>
+        <div className="flex justify-end gap-1">
+          <button
+            type="button"
+            className="hf-btn sm ghost"
+            onClick={onTest}
+            disabled={testing}
+            aria-label={`Test connection for ${downloader.name}`}
+            data-testid={`button-test-downloader-${downloader.id}`}
+          >
+            <Activity className="h-3 w-3" />
+            Test
+          </button>
+          <button
+            type="button"
+            className="hf-btn sm ghost icon"
+            onClick={onEdit}
+            aria-label={`Edit ${downloader.name}`}
+            data-testid={`button-edit-downloader-${downloader.id}`}
+          >
+            <Edit className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            className="hf-btn sm ghost icon"
+            onClick={onDelete}
+            aria-label={`Delete ${downloader.name}`}
+            data-testid={`button-delete-downloader-${downloader.id}`}
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+function DownloaderDetailPanel({
+  downloader,
+  onEdit,
+  onDelete,
+  onTest,
+  testing,
+  onClose,
+}: {
+  downloader: Downloader;
+  onEdit: () => void;
+  onDelete: () => void;
+  onTest: () => void;
+  testing: boolean;
+  onClose: () => void;
+}) {
+  const isUsenet = isUsenetDownloader(downloader.type);
+  const typeLabel = DOWNLOADER_TYPE_LABELS[downloader.type] ?? downloader.type;
+
+  const facts: Array<{ k: string; v: React.ReactNode }> = [
+    {
+      k: "URL",
+      v: <span className="hf-mono break-all">{downloader.url}</span>,
+    },
+    {
+      k: "Type",
+      v: `${typeLabel} · ${isUsenet ? "Usenet" : "Torrent"}`,
+    },
+    {
+      k: "Priority",
+      v: `${downloader.priority} · ${downloader.priority >= 20 ? "first choice" : downloader.priority >= 10 ? "mid pack" : "fallback"}`,
+    },
+    {
+      k: "Category",
+      v: downloader.category || <span style={{ color: "var(--hf-fg-3)" }}>—</span>,
+    },
+    ...(downloader.label ? [{ k: "Label", v: downloader.label }] : []),
+    ...(!isUsenet && downloader.downloadPath
+      ? [
+          {
+            k: "Download path",
+            v: <span className="hf-mono break-all">{downloader.downloadPath}</span>,
+          },
+        ]
+      : []),
+    {
+      k: "Authentication",
+      v: downloader.username ? (
+        <span style={{ color: "var(--hf-ok)" }}>
+          credentialed (<span className="hf-mono">{downloader.username}</span>)
+        </span>
+      ) : (
+        <span style={{ color: "var(--hf-fg-3)" }}>none</span>
+      ),
+    },
+    {
+      k: "TLS",
+      v: downloader.useSsl ? (
+        <span style={{ color: "var(--hf-ok)" }}>SSL enabled</span>
+      ) : (
+        <span style={{ color: "var(--hf-fg-3)" }}>plain</span>
+      ),
+    },
+    {
+      k: "Last updated",
+      v: (
+        <span className="hf-mono" style={{ fontSize: 11.5 }}>
+          {formatRelative(downloader.updatedAt as unknown as Date | string)}
+        </span>
+      ),
+    },
+  ];
+
+  return (
+    <div className="hf-card" data-testid={`detail-downloader-${downloader.id}`}>
+      <div className="hf-card-h">
+        <div
+          aria-hidden="true"
+          style={{
+            width: 24,
+            height: 24,
+            borderRadius: 5,
+            background: "linear-gradient(135deg, var(--hf-elev), var(--hf-elev-2))",
+            display: "grid",
+            placeItems: "center",
+            fontFamily: "var(--font-display)",
+            fontWeight: 700,
+            fontSize: 11,
+            color: "white",
+            border: "1px solid var(--hf-bd-2)",
+          }}
+        >
+          {(downloader.name || "?").charAt(0).toUpperCase()}
+        </div>
+        <h3>{downloader.name}</h3>
+        <span
+          className={`hf-pill ${downloader.enabled ? "ok" : ""}`}
+          aria-label={downloader.enabled ? "Enabled" : "Disabled"}
+        >
+          <span className="dot" />
+          {downloader.enabled ? "enabled" : "disabled"}
+        </span>
+        <span className="hf-spacer" />
+        <button type="button" className="hf-btn sm ghost" onClick={onTest} disabled={testing}>
+          <Activity className="h-3 w-3" />
+          Test
+        </button>
+        <button type="button" className="hf-btn sm ghost" onClick={onEdit}>
+          <Edit className="h-3 w-3" />
+          Edit
+        </button>
+        <button type="button" className="hf-btn sm ghost" onClick={onDelete}>
+          <Trash2 className="h-3 w-3" />
+          Delete
+        </button>
+        <button
+          type="button"
+          className="hf-btn sm ghost icon"
+          onClick={onClose}
+          aria-label="Close detail panel"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      </div>
+      <div
+        className="p-4"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+          gap: "14px 24px",
+        }}
+      >
+        {facts.map((r) => (
+          <div key={r.k}>
+            <div
+              className="hf-mono"
+              style={{
+                fontSize: 10,
+                letterSpacing: ".1em",
+                textTransform: "uppercase",
+                marginBottom: 3,
+                color: "var(--hf-fg-3)",
+              }}
+            >
+              {r.k}
+            </div>
+            <div style={{ fontSize: 12.5, color: "var(--hf-fg)" }}>{r.v}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function DownloadersPage() {
   const { toast } = useToast();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingDownloader, setEditingDownloader] = useState<Downloader | null>(null);
   const [testingDownloaderId, setTestingDownloaderId] = useState<string | null>(null);
+  const [selectedDownloaderId, setSelectedDownloaderId] = useState<string | null>(null);
 
   const { data: downloaders = [], isLoading } = useQuery<Downloader[]>({
     queryKey: ["/api/downloaders"],
@@ -122,6 +462,11 @@ export default function DownloadersPage() {
   const sortedActiveDownloaders = useMemo(() => {
     return [...downloaders].sort(compareEnabledPriorityName);
   }, [downloaders]);
+
+  const selectedDownloader = useMemo(
+    () => sortedActiveDownloaders.find((d) => d.id === selectedDownloaderId) ?? null,
+    [sortedActiveDownloaders, selectedDownloaderId]
+  );
 
   const addMutation = useMutation({
     mutationFn: async (data: InsertDownloader) => {
@@ -387,127 +732,79 @@ export default function DownloadersPage() {
         </Button>
       </div>
 
-      <div className="grid gap-4">
-        {sortedActiveDownloaders.length > 0 ? (
-          sortedActiveDownloaders.map((downloader: Downloader) => (
-            <Card
-              key={downloader.id}
-              className={cn(!downloader.enabled && "bg-muted/30")}
-              data-testid={`card-downloader-${downloader.id}`}
-            >
-              <CardHeader>
-                <div className="flex justify-between items-start">
-                  <div className="flex items-center space-x-3">
-                    <CardTitle
-                      className={cn("text-lg", !downloader.enabled && "text-muted-foreground")}
-                    >
-                      {downloader.name}
-                    </CardTitle>
-                    <Badge variant="outline" className="capitalize">
-                      {downloader.type}
-                    </Badge>
-                    <Badge
-                      className={`text-xs border-none ${getDownloadTypeColor(isUsenetDownloader(downloader.type) ? "usenet" : "torrent")}`}
-                    >
-                      {isUsenetDownloader(downloader.type) ? "USENET" : "TORRENT"}
-                    </Badge>
-                    <Badge
-                      variant={downloader.enabled ? "default" : "secondary"}
-                      data-testid={`status-downloader-${downloader.id}`}
-                    >
-                      {downloader.enabled ? (
-                        <>
-                          <Check className="h-3 w-3 mr-1" />
-                          Enabled
-                        </>
-                      ) : (
-                        <>
-                          <X className="h-3 w-3 mr-1" />
-                          Disabled
-                        </>
-                      )}
-                    </Badge>
-                    <PriorityControl
-                      id={downloader.id}
-                      priority={downloader.priority}
-                      onSave={(id, priority) => updatePriorityMutation.mutate({ id, priority })}
-                    />
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => testConnectionMutation.mutate({ id: downloader.id })}
-                      disabled={testingDownloaderId === downloader.id}
-                      title="Test connection"
-                      aria-label={`Test connection for ${downloader.name}`}
-                      data-testid={`button-test-downloader-${downloader.id}`}
-                    >
-                      <Activity className="h-4 w-4" />
-                    </Button>
-                    <Switch
-                      checked={downloader.enabled}
-                      onCheckedChange={(enabled) =>
+      {sortedActiveDownloaders.length > 0 ? (
+        <div className="space-y-4">
+          <div className="hf-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="hf-tbl" data-testid="table-downloaders">
+                <thead>
+                  <tr>
+                    <th style={{ width: 36 }}></th>
+                    <th>Name · Host</th>
+                    <th style={{ width: 100 }}>Type</th>
+                    <th style={{ width: 120 }}>Status</th>
+                    <th style={{ width: 130 }}>Category</th>
+                    <th style={{ width: 110 }}>Priority</th>
+                    <th style={{ width: 130 }}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedActiveDownloaders.map((downloader: Downloader) => (
+                    <DownloaderRow
+                      key={downloader.id}
+                      downloader={downloader}
+                      selected={downloader.id === selectedDownloaderId}
+                      onSelect={() =>
+                        setSelectedDownloaderId(
+                          downloader.id === selectedDownloaderId ? null : downloader.id
+                        )
+                      }
+                      onTest={() => testConnectionMutation.mutate({ id: downloader.id })}
+                      onToggleEnabled={(enabled) =>
                         toggleEnabledMutation.mutate({ id: downloader.id, enabled })
                       }
-                      data-testid={`switch-downloader-enabled-${downloader.id}`}
+                      onEdit={() => handleEdit(downloader)}
+                      onDelete={() => deleteMutation.mutate(downloader.id)}
+                      onPriorityChange={(priority) =>
+                        updatePriorityMutation.mutate({ id: downloader.id, priority })
+                      }
+                      testing={testingDownloaderId === downloader.id}
                     />
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => handleEdit(downloader)}
-                      aria-label={`Edit ${downloader.name}`}
-                      data-testid={`button-edit-downloader-${downloader.id}`}
-                    >
-                      <Edit className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => deleteMutation.mutate(downloader.id)}
-                      aria-label={`Delete ${downloader.name}`}
-                      data-testid={`button-delete-downloader-${downloader.id}`}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-                <CardDescription className={cn(!downloader.enabled && "text-muted-foreground")}>
-                  {downloader.url}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-wrap gap-2">
-                  {!isUsenetDownloader(downloader.type) && downloader.downloadPath && (
-                    <Badge variant="outline">Path: {downloader.downloadPath}</Badge>
-                  )}
-                  {downloader.category && (
-                    <Badge variant="outline">Category: {downloader.category}</Badge>
-                  )}
-                  {downloader.username && <Badge variant="outline">Authenticated</Badge>}
-                </div>
-              </CardContent>
-            </Card>
-          ))
-        ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle className="hf-display text-[15px] font-semibold">
-                No downloaders configured
-              </CardTitle>
-              <CardDescription>
-                Add your first downloader client to enable automated downloads. Supported clients
-                include Transmission, rTorrent, qBittorrent, SABnzbd, and NZBGet.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button onClick={handleAdd} data-testid="button-add-downloader-empty">
-                Add Downloader
-              </Button>
-            </CardContent>
-          </Card>
-        )}
-      </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {selectedDownloader && (
+            <DownloaderDetailPanel
+              downloader={selectedDownloader}
+              onEdit={() => handleEdit(selectedDownloader)}
+              onDelete={() => deleteMutation.mutate(selectedDownloader.id)}
+              onTest={() => testConnectionMutation.mutate({ id: selectedDownloader.id })}
+              testing={testingDownloaderId === selectedDownloader.id}
+              onClose={() => setSelectedDownloaderId(null)}
+            />
+          )}
+        </div>
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle className="hf-display text-[15px] font-semibold">
+              No downloaders configured
+            </CardTitle>
+            <CardDescription>
+              Add your first downloader client to enable automated downloads. Supported clients
+              include Transmission, rTorrent, qBittorrent, SABnzbd, and NZBGet.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button onClick={handleAdd} data-testid="button-add-downloader-empty">
+              Add Downloader
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent className="sm:max-w-md max-h-[90vh] flex flex-col">
