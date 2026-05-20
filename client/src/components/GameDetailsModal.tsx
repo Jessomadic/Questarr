@@ -52,6 +52,7 @@ import { useHiddenMutation } from "@/hooks/use-hidden-mutation";
 import { type Game, type GameDownload } from "@shared/schema";
 import GameDownloadDialog from "./GameDownloadDialog";
 import GameDetailsHero from "./GameDetailsHero";
+import MonitorBtn from "./MonitorBtn";
 import { apiRequest } from "@/lib/queryClient";
 import { cn, safeUrl, formatBytes, isDiscoveryId } from "@/lib/utils";
 
@@ -526,6 +527,7 @@ export default function GameDetailsModal({ game, open, onOpenChange }: GameDetai
                   <RefreshCw size={13} />
                   Download updates
                 </button>
+                <MonitorBtn gameId={game.id} monitored={game.monitored ?? true} />
                 <button
                   type="button"
                   className="hf-btn ghost"

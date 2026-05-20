@@ -9,7 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLocalStorageState } from "@/hooks/use-local-storage-state";
 import EmptyState from "@/components/EmptyState";
 import GameFilterPills from "@/components/GameFilterPills";
-import { Star, Eye, EyeOff } from "lucide-react";
+import { Star, Eye, EyeOff, Bookmark } from "lucide-react";
 import { useViewControls } from "@/hooks/use-view-controls";
 import PageToolbar from "@/components/PageToolbar";
 import { useDownloadSummary } from "@/hooks/use-download-summary";
@@ -63,6 +63,7 @@ export default function WishlistPage() {
   const [showDownloadsOnly, setShowDownloadsOnly] = useState(false);
   const downloadSummaries = useDownloadSummary();
   const [showSearchResultsOnly, setShowSearchResultsOnly] = useState(false);
+  const [showMonitoredOnly, setShowMonitoredOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
   const { data: games = [], isLoading } = useQuery<Game[]>({
@@ -79,10 +80,16 @@ export default function WishlistPage() {
     let result = showDownloadsOnly
       ? wishlistGames.filter((g) => downloadSummaries[g.id])
       : wishlistGames;
+    if (showMonitoredOnly) result = result.filter((g) => g.monitored ?? true);
     if (searchQuery)
       result = result.filter((g) => g.title.toLowerCase().includes(searchQuery.toLowerCase()));
     return result;
-  }, [wishlistGames, showDownloadsOnly, downloadSummaries, searchQuery]);
+  }, [wishlistGames, showDownloadsOnly, showMonitoredOnly, downloadSummaries, searchQuery]);
+
+  const monitoredCount = useMemo(
+    () => wishlistGames.filter((g) => g.monitored ?? true).length,
+    [wishlistGames]
+  );
 
   const { releasedGames, upcomingGames, tbaGames } = useMemo(() => {
     const now = new Date();
@@ -191,6 +198,22 @@ export default function WishlistPage() {
               >
                 {showUnreleased ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
                 Unreleased
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowMonitoredOnly((v) => !v)}
+                aria-pressed={showMonitoredOnly}
+                className={`hf-chip${showMonitoredOnly ? " active" : ""}`}
+                data-testid="chip-monitored"
+              >
+                <Bookmark
+                  size={11}
+                  strokeWidth={1.8}
+                  fill="currentColor"
+                  style={{ color: "var(--hf-accent)" }}
+                />
+                Monitored
+                <span className="num">{monitoredCount}</span>
               </button>
               <GameFilterPills
                 showSearchResultsOnly={showSearchResultsOnly}

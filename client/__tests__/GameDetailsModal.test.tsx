@@ -63,6 +63,7 @@ vi.mock("lucide-react", () => ({
   Search: (props: Record<string, unknown>) => <div data-testid="icon-search" {...props} />,
   ThumbsUp: (props: Record<string, unknown>) => <div data-testid="icon-thumbs-up" {...props} />,
   Trash2: (props: Record<string, unknown>) => <div data-testid="icon-trash2" {...props} />,
+  Bookmark: (props: Record<string, unknown>) => <div data-testid="icon-bookmark" {...props} />,
 }));
 
 vi.mock("react-icons/fa", () => ({

@@ -121,6 +121,8 @@ export const games = sqliteTable("games", {
   releaseStatus: text("release_status").default("upcoming"), // Enum validation handled by Zod
   earlyAccess: integer("early_access", { mode: "boolean" }).notNull().default(false),
   hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
+  /** When true, Questarr auto-searches for releases of this game. */
+  monitored: integer("monitored", { mode: "boolean" }).notNull().default(true),
   userRating: real("user_rating"),
   searchResultsAvailable: integer("search_results_available", { mode: "boolean" })
     .default(false)
@@ -277,6 +279,11 @@ export const insertGameSchema = createInsertSchema(games, {
       .nullable()
       .optional()
       .transform((val) => val ?? false),
+  monitored: (schema) =>
+    schema
+      .nullable()
+      .optional()
+      .transform((val) => val ?? true),
 }).omit({
   id: true,
   addedAt: true,
@@ -290,6 +297,10 @@ export const updateGameStatusSchema = z.object({
 
 export const updateGameHiddenSchema = z.object({
   hidden: z.boolean(),
+});
+
+export const updateGameMonitoredSchema = z.object({
+  monitored: z.boolean(),
 });
 
 export const updateGameUserRatingSchema = z.object({

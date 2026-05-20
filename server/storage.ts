@@ -165,6 +165,7 @@ export interface IStorage {
   addGame(game: InsertGame): Promise<Game>;
   updateGameStatus(id: string, statusUpdate: UpdateGameStatus): Promise<Game | undefined>;
   updateGameHidden(id: string, hidden: boolean): Promise<Game | undefined>;
+  updateGameMonitored(id: string, monitored: boolean): Promise<Game | undefined>;
   updateGameUserRating(
     id: string,
     userId: string,
@@ -457,6 +458,7 @@ export class MemStorage implements IStorage {
       originalReleaseDate: insertGame.originalReleaseDate || null,
       releaseStatus: insertGame.releaseStatus || "upcoming",
       earlyAccess: insertGame.earlyAccess ?? false,
+      monitored: insertGame.monitored ?? true,
       searchResultsAvailable: false,
       userRating: null,
       addedAt: new Date(),
@@ -487,6 +489,19 @@ export class MemStorage implements IStorage {
     const updatedGame: Game = {
       ...game,
       hidden: hidden,
+    };
+
+    this.games.set(id, updatedGame);
+    return updatedGame;
+  }
+
+  async updateGameMonitored(id: string, monitored: boolean): Promise<Game | undefined> {
+    const game = this.games.get(id);
+    if (!game) return undefined;
+
+    const updatedGame: Game = {
+      ...game,
+      monitored: monitored,
     };
 
     this.games.set(id, updatedGame);
@@ -1476,6 +1491,15 @@ export class DatabaseStorage implements IStorage {
     const [updatedGame] = await db
       .update(games)
       .set({ hidden })
+      .where(eq(games.id, id))
+      .returning();
+    return updatedGame || undefined;
+  }
+
+  async updateGameMonitored(id: string, monitored: boolean): Promise<Game | undefined> {
+    const [updatedGame] = await db
+      .update(games)
+      .set({ monitored })
       .where(eq(games.id, id))
       .returning();
     return updatedGame || undefined;

@@ -8,7 +8,7 @@ import { useHiddenMutation } from "@/hooks/use-hidden-mutation";
 import { useToast } from "@/hooks/use-toast";
 import EmptyState from "@/components/EmptyState";
 import GameFilterPills from "@/components/GameFilterPills";
-import { Gamepad2 } from "lucide-react";
+import { Bookmark, Gamepad2 } from "lucide-react";
 import { useViewControls } from "@/hooks/use-view-controls";
 import PageToolbar from "@/components/PageToolbar";
 import { useDownloadSummary } from "@/hooks/use-download-summary";
@@ -24,6 +24,7 @@ export default function LibraryPage() {
   const [showSearchResultsOnly, setShowSearchResultsOnly] = useState(false);
   const [showUpdateAvailableOnly, setShowUpdateAvailableOnly] = useState(false);
   const [showHiddenOnly, setShowHiddenOnly] = useState(false);
+  const [showMonitoredOnly, setShowMonitoredOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusChip>("all");
 
@@ -48,9 +49,15 @@ export default function LibraryPage() {
     return c;
   }, [libraryGames]);
 
+  const monitoredCount = useMemo(
+    () => libraryGames.filter((g) => g.monitored ?? true).length,
+    [libraryGames]
+  );
+
   const displayedGames = useMemo(() => {
     let result = libraryGames;
     if (statusFilter !== "all") result = result.filter((g) => g.status === statusFilter);
+    if (showMonitoredOnly) result = result.filter((g) => g.monitored ?? true);
     if (showDownloadsOnly) result = result.filter((g) => downloadSummaries[g.id]);
     if (showUpdateAvailableOnly)
       result = result.filter((g) => downloadSummaries[g.id]?.hasUpdateDownload);
@@ -60,6 +67,7 @@ export default function LibraryPage() {
   }, [
     libraryGames,
     statusFilter,
+    showMonitoredOnly,
     showDownloadsOnly,
     showUpdateAvailableOnly,
     downloadSummaries,
@@ -153,6 +161,26 @@ export default function LibraryPage() {
               active={statusFilter === "downloading"}
               onClick={() => setStatusFilter("downloading")}
             />
+            <span
+              aria-hidden="true"
+              style={{ width: 1, height: 18, background: "var(--hf-bd)", margin: "0 4px" }}
+            />
+            <button
+              type="button"
+              onClick={() => setShowMonitoredOnly((v) => !v)}
+              aria-pressed={showMonitoredOnly}
+              className={`hf-chip${showMonitoredOnly ? " active" : ""}`}
+              data-testid="chip-monitored"
+            >
+              <Bookmark
+                size={11}
+                strokeWidth={1.8}
+                fill="currentColor"
+                style={{ color: "var(--hf-accent)" }}
+              />
+              Monitored
+              <span className="num">{monitoredCount}</span>
+            </button>
           </div>
         )}
 

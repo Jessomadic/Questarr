@@ -9,6 +9,7 @@ import {
   insertGameDownloadSchema,
   updateGameStatusSchema,
   updateGameHiddenSchema,
+  updateGameMonitoredSchema,
   updateGameUserRatingSchema,
   insertIndexerSchema,
   insertDownloaderSchema,
@@ -1967,6 +1968,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
         routesLogger.error({ error }, "error updating game visibility");
         res.status(500).json({ error: "Failed to update game visibility" });
+      }
+    }
+  );
+
+  // Toggle whether Questarr should auto-search for releases of this game
+  app.patch(
+    "/api/games/:id/monitored",
+    sensitiveEndpointLimiter,
+    sanitizeGameId,
+    validateRequest,
+    async (req: Request, res: Response) => {
+      try {
+        const { id } = req.params;
+        const { monitored } = updateGameMonitoredSchema.parse(req.body);
+
+        const updatedGame = await storage.updateGameMonitored(id, monitored);
+        if (!updatedGame) {
+          return res.status(404).json({ error: "Game not found" });
+        }
+
+        res.json(updatedGame);
+      } catch (error) {
+        if (error instanceof z.ZodError) {
+          return res.status(400).json({ error: "Invalid monitored data", details: error.errors });
+        }
+        routesLogger.error({ error }, "error updating game monitored state");
+        res.status(500).json({ error: "Failed to update game monitored state" });
       }
     }
   );
