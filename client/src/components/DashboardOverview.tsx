@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Pause, ExternalLink, ArrowRight, RefreshCw, MoreHorizontal } from "lucide-react";
 import type { DownloadStatus, Game } from "@shared/schema";
-import { gradientForTitle } from "@/lib/cover-gradient";
+import CoverBackdrop from "@/components/CoverBackdrop";
 
 interface StorageInfo {
   downloaderId: string;
@@ -58,7 +58,6 @@ function CoverArt({
   showLabel = false,
 }: Readonly<CoverArtProps>) {
   const label = title ?? game?.title ?? "—";
-  const grad = gradientForTitle(label);
   const fontSize = Math.max(9, Math.min(20, width / 6));
 
   return (
@@ -73,9 +72,9 @@ function CoverArt({
         boxShadow: shadow
           ? "0 24px 60px -16px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.08)"
           : undefined,
-        background: `linear-gradient(${grad.angle}deg, ${grad.from} 0%, ${grad.to} 100%)`,
       }}
     >
+      <CoverBackdrop title={label} showGrid={!game?.coverUrl} />
       {game?.coverUrl && (
         <img
           src={game.coverUrl}
@@ -415,7 +414,6 @@ interface DashboardHeroProps {
 
 function DashboardHero({ game, status, title }: Readonly<DashboardHeroProps>) {
   const heroTitle = game?.title ?? title ?? status.name ?? "Downloading…";
-  const grad = gradientForTitle(heroTitle);
   const progress = Math.max(0, Math.min(100, status.progress ?? 0));
   const downloaded = status.downloaded ?? 0;
   const total = status.size ?? 0;
@@ -427,9 +425,9 @@ function DashboardHero({ game, status, title }: Readonly<DashboardHeroProps>) {
         height: 250,
         borderRadius: 14,
         border: "1px solid var(--hf-bd)",
-        background: `linear-gradient(${grad.angle}deg, ${grad.from} 0%, ${grad.to} 100%)`,
       }}
     >
+      <CoverBackdrop title={heroTitle} variant="hero" />
       {/* vignette */}
       <div
         className="absolute inset-0 pointer-events-none"

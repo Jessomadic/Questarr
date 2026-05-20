@@ -1,7 +1,7 @@
 import React from "react";
 import { Star } from "lucide-react";
 import type { Game } from "@shared/schema";
-import { gradientForTitle } from "@/lib/cover-gradient";
+import CoverBackdrop from "./CoverBackdrop";
 import StatusBadge from "./StatusBadge";
 
 interface GameDetailsHeroProps {
@@ -32,7 +32,6 @@ export default function GameDetailsHero({
   status,
   eyebrow,
 }: Readonly<GameDetailsHeroProps>) {
-  const grad = gradientForTitle(game.title);
   const release = formatReleaseDate(game.releaseDate);
   const studios = [...(game.developers ?? []), ...(game.publishers ?? [])].slice(0, 2);
   const platforms = (game.platforms ?? []).slice(0, 4);
@@ -42,10 +41,10 @@ export default function GameDetailsHero({
     <div
       className="relative overflow-hidden"
       style={{
-        background: `linear-gradient(${grad.angle}deg, ${grad.from} 0%, ${grad.to} 100%)`,
         borderBottom: "1px solid var(--hf-bd)",
       }}
     >
+      <CoverBackdrop title={game.title} variant="hero" />
       {/* radial vignette + bottom fade */}
       <div
         className="absolute inset-0 pointer-events-none"
@@ -79,14 +78,16 @@ export default function GameDetailsHero({
             />
           ) : (
             <div
+              className="relative overflow-hidden"
               style={{
                 width: 170,
                 aspectRatio: "3/4",
                 borderRadius: 8,
-                background: `linear-gradient(${grad.angle}deg, ${grad.from} 0%, ${grad.to} 100%)`,
                 boxShadow: "0 30px 70px -20px rgba(0,0,0,.85), 0 0 0 1px rgba(255,255,255,.08)",
               }}
-            />
+            >
+              <CoverBackdrop title={game.title} showGrid />
+            </div>
           )}
         </div>
 

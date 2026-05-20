@@ -9,6 +9,7 @@ import { useBackgroundNotifications } from "@/hooks/use-background-notifications
 import { AuthProvider } from "@/lib/auth";
 import { Suspense, lazy } from "react";
 import LoadingFallback from "@/components/LoadingFallback";
+import TweaksPanel from "@/components/TweaksPanel";
 
 const Dashboard = lazy(() => import("@/components/Dashboard"));
 const DiscoverPage = lazy(() => import("@/pages/discover"));
@@ -135,6 +136,7 @@ function App() {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <Router />
+          <TweaksPanel />
           <Toaster />
         </AuthProvider>
       </QueryClientProvider>
@@ -154,6 +156,7 @@ function App() {
               </main>
             </div>
           </div>
+          <TweaksPanel />
           <Toaster />
         </TooltipProvider>
       </AuthProvider>
