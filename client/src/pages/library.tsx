@@ -13,6 +13,8 @@ import { useViewControls } from "@/hooks/use-view-controls";
 import PageToolbar from "@/components/PageToolbar";
 import { useDownloadSummary } from "@/hooks/use-download-summary";
 
+type StatusChip = "all" | "owned" | "completed" | "downloading";
+
 export default function LibraryPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -23,6 +25,7 @@ export default function LibraryPage() {
   const [showUpdateAvailableOnly, setShowUpdateAvailableOnly] = useState(false);
   const [showHiddenOnly, setShowHiddenOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusChip>("all");
 
   const { data: games = [], isLoading } = useQuery<Game[]>({
     queryKey: ["/api/games?status=owned,completed,downloading&includeHidden=true"],
@@ -35,15 +38,33 @@ export default function LibraryPage() {
     return result;
   }, [games, showHiddenOnly, showSearchResultsOnly]);
 
+  const statusCounts = useMemo(() => {
+    const c = { all: libraryGames.length, owned: 0, completed: 0, downloading: 0 };
+    for (const g of libraryGames) {
+      if (g.status === "owned") c.owned++;
+      else if (g.status === "completed") c.completed++;
+      else if (g.status === "downloading") c.downloading++;
+    }
+    return c;
+  }, [libraryGames]);
+
   const displayedGames = useMemo(() => {
     let result = libraryGames;
+    if (statusFilter !== "all") result = result.filter((g) => g.status === statusFilter);
     if (showDownloadsOnly) result = result.filter((g) => downloadSummaries[g.id]);
     if (showUpdateAvailableOnly)
       result = result.filter((g) => downloadSummaries[g.id]?.hasUpdateDownload);
     if (searchQuery)
       result = result.filter((g) => g.title.toLowerCase().includes(searchQuery.toLowerCase()));
     return result;
-  }, [libraryGames, showDownloadsOnly, showUpdateAvailableOnly, downloadSummaries, searchQuery]);
+  }, [
+    libraryGames,
+    statusFilter,
+    showDownloadsOnly,
+    showUpdateAvailableOnly,
+    downloadSummaries,
+    searchQuery,
+  ]);
 
   const statusMutation = useMutation({
     mutationFn: async ({ gameId, status }: { gameId: string; status: GameStatus }) => {
@@ -71,12 +92,69 @@ export default function LibraryPage() {
         <div>
           <h1 className="hf-page-h1">Library</h1>
           {games.length > 0 && (
-            <p className="text-sm text-muted-foreground mt-0.5">
-              <span className="font-medium text-foreground">{games.length}</span> game
-              {games.length !== 1 ? "s" : ""} collected
+            <p
+              className="hf-mono mt-1"
+              style={{
+                fontSize: 10.5,
+                letterSpacing: ".08em",
+                color: "var(--hf-fg-3)",
+                textTransform: "uppercase",
+              }}
+            >
+              <span style={{ color: "var(--hf-fg)" }}>{games.length}</span> games
+              <span className="mx-2 opacity-40">·</span>
+              <span style={{ color: "var(--hf-fg)" }}>{statusCounts.owned}</span> owned
+              <span className="mx-2 opacity-40">·</span>
+              <span style={{ color: "var(--hf-fg)" }}>{statusCounts.completed}</span> completed
+              {statusCounts.downloading > 0 && (
+                <>
+                  <span className="mx-2 opacity-40">·</span>
+                  <span style={{ color: "var(--hf-accent)" }}>{statusCounts.downloading}</span>{" "}
+                  downloading
+                </>
+              )}
             </p>
           )}
         </div>
+
+        {/* Status filter chips (matches the hi-fi design's library chip row) */}
+        {games.length > 0 && (
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="tablist"
+            aria-label="Library status"
+          >
+            <StatusChipButton
+              value="all"
+              label="All"
+              count={statusCounts.all}
+              active={statusFilter === "all"}
+              onClick={() => setStatusFilter("all")}
+            />
+            <StatusChipButton
+              value="owned"
+              label="Owned"
+              count={statusCounts.owned}
+              active={statusFilter === "owned"}
+              onClick={() => setStatusFilter("owned")}
+            />
+            <StatusChipButton
+              value="completed"
+              label="Completed"
+              count={statusCounts.completed}
+              active={statusFilter === "completed"}
+              onClick={() => setStatusFilter("completed")}
+            />
+            <StatusChipButton
+              value="downloading"
+              label="Downloading"
+              count={statusCounts.downloading}
+              accent
+              active={statusFilter === "downloading"}
+              onClick={() => setStatusFilter("downloading")}
+            />
+          </div>
+        )}
 
         <PageToolbar
           search={searchQuery}
@@ -133,5 +211,45 @@ export default function LibraryPage() {
         )}
       </div>
     </div>
+  );
+}
+
+interface StatusChipButtonProps {
+  value: StatusChip;
+  label: string;
+  count: number;
+  active: boolean;
+  accent?: boolean;
+  onClick: () => void;
+}
+
+function StatusChipButton({
+  value,
+  label,
+  count,
+  active,
+  accent,
+  onClick,
+}: Readonly<StatusChipButtonProps>) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      role="tab"
+      aria-selected={active}
+      aria-label={`${label} — ${count} games`}
+      data-testid={`chip-library-${value}`}
+      className={`hf-chip${active ? " active" : ""}`}
+    >
+      {label}
+      <span
+        className="num"
+        style={{
+          color: accent && count > 0 ? "var(--hf-accent)" : undefined,
+        }}
+      >
+        {count}
+      </span>
+    </button>
   );
 }

@@ -272,8 +272,19 @@ export default function XrelReleasesPage() {
     <div className="h-full overflow-auto p-6">
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div>
-          <h1 className="hf-page-h1">xREL.to Releases</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">
+          <h1 className="hf-page-h1">xREL.to releases</h1>
+          <p
+            className="hf-mono mt-1"
+            style={{
+              fontSize: 10.5,
+              letterSpacing: ".08em",
+              color: "var(--hf-fg-3)",
+              textTransform: "uppercase",
+            }}
+          >
+            PreDB · reference only · no downloads
+          </p>
+          <p className="text-muted-foreground text-sm mt-2 max-w-[760px]">
             Browse xREL.to PreDB entries for exact release names, NFO context, release dates, and
             technical metadata. xREL does not provide downloads, NZBs, torrents, or DDL links.
           </p>

@@ -491,15 +491,34 @@ export default function DiscoverPage() {
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
               <h1 className="hf-page-h1">Discover</h1>
-              <p className="text-muted-foreground text-sm mt-0.5">
-                Explore popular games, new releases, and find your next adventure
+              <p
+                className="hf-mono mt-1"
+                style={{
+                  fontSize: 10.5,
+                  letterSpacing: ".08em",
+                  color: "var(--hf-fg-3)",
+                  textTransform: "uppercase",
+                }}
+              >
+                Browse · curate · add to library
               </p>
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
-              <TabsList>
-                <TabsTrigger value="igdb">IGDB</TabsTrigger>
-                <TabsTrigger value="rss" className="gap-2">
+              <TabsList
+                className="hf-tabs-row bg-transparent p-0 h-auto rounded-none"
+                style={{ padding: 0, border: 0 }}
+              >
+                <TabsTrigger
+                  value="igdb"
+                  className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none"
+                >
+                  IGDB
+                </TabsTrigger>
+                <TabsTrigger
+                  value="rss"
+                  className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none gap-2"
+                >
                   <Rss className="h-4 w-4" /> RSS
                 </TabsTrigger>
               </TabsList>
@@ -569,7 +588,17 @@ export default function DiscoverPage() {
             {/* By Genre Section */}
             <div className="space-y-4">
               <div className="flex items-center gap-4">
-                <h2 className="text-xl font-semibold">By Genre</h2>
+                <h2
+                  className="hf-display"
+                  style={{
+                    fontSize: 16,
+                    fontWeight: 600,
+                    letterSpacing: "-0.005em",
+                    color: "var(--hf-fg)",
+                  }}
+                >
+                  By Genre
+                </h2>
                 <Select value={selectedGenre} onValueChange={setSelectedGenre}>
                   <SelectTriggerWithSpinner
                     className="w-[180px]"
@@ -608,7 +637,17 @@ export default function DiscoverPage() {
             {/* By Platform Section */}
             <div className="space-y-4">
               <div className="flex items-center gap-4">
-                <h2 className="text-xl font-semibold">By Platform</h2>
+                <h2
+                  className="hf-display"
+                  style={{
+                    fontSize: 16,
+                    fontWeight: 600,
+                    letterSpacing: "-0.005em",
+                    color: "var(--hf-fg)",
+                  }}
+                >
+                  By Platform
+                </h2>
                 <Select value={selectedPlatform} onValueChange={setSelectedPlatform}>
                   <SelectTriggerWithSpinner
                     className="w-[180px]"

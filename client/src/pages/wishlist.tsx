@@ -10,7 +10,6 @@ import { useLocalStorageState } from "@/hooks/use-local-storage-state";
 import EmptyState from "@/components/EmptyState";
 import GameFilterPills from "@/components/GameFilterPills";
 import { Star, Eye, EyeOff } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { useViewControls } from "@/hooks/use-view-controls";
 import PageToolbar from "@/components/PageToolbar";
 import { useDownloadSummary } from "@/hooks/use-download-summary";
@@ -139,15 +138,40 @@ export default function WishlistPage() {
     errorMessage: "Failed to update game visibility",
   });
 
+  const readyCount = useMemo(() => games.filter((g) => g.searchResultsAvailable).length, [games]);
+
   return (
     <div className="h-full overflow-auto p-6">
       <div className="space-y-3">
         <div>
           <h1 className="hf-page-h1">Wishlist</h1>
           {games.length > 0 && (
-            <p className="text-sm text-muted-foreground mt-0.5">
-              <span className="font-medium text-foreground">{games.length}</span> game
-              {games.length !== 1 ? "s" : ""} wanted
+            <p
+              className="hf-mono mt-1"
+              style={{
+                fontSize: 10.5,
+                letterSpacing: ".08em",
+                color: "var(--hf-fg-3)",
+                textTransform: "uppercase",
+              }}
+            >
+              <span style={{ color: "var(--hf-fg)" }}>{games.length}</span> wanted
+              <span className="mx-2 opacity-40">·</span>
+              <span style={{ color: "var(--hf-fg)" }}>{releasedGames.length}</span> released
+              <span className="mx-2 opacity-40">·</span>
+              <span style={{ color: "var(--hf-fg)" }}>{upcomingGames.length}</span> upcoming
+              {tbaGames.length > 0 && (
+                <>
+                  <span className="mx-2 opacity-40">·</span>
+                  <span style={{ color: "var(--hf-fg)" }}>{tbaGames.length}</span> TBA
+                </>
+              )}
+              {readyCount > 0 && (
+                <>
+                  <span className="mx-2 opacity-40">·</span>
+                  <span style={{ color: "var(--hf-accent)" }}>{readyCount} ready</span> to grab
+                </>
+              )}
             </p>
           )}
         </div>
@@ -158,15 +182,16 @@ export default function WishlistPage() {
           searchPlaceholder="Filter wishlist..."
           filterPills={
             <>
-              <Button
-                variant={showUnreleased ? "secondary" : "outline"}
-                size="sm"
-                className="h-7 gap-1.5 text-xs"
+              <button
+                type="button"
                 onClick={() => setShowUnreleased(!showUnreleased)}
+                aria-pressed={showUnreleased}
+                className={`hf-chip${showUnreleased ? " active" : ""}`}
+                data-testid="chip-unreleased"
               >
                 {showUnreleased ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
                 Unreleased
-              </Button>
+              </button>
               <GameFilterPills
                 showSearchResultsOnly={showSearchResultsOnly}
                 setShowSearchResultsOnly={setShowSearchResultsOnly}
@@ -228,7 +253,15 @@ export default function WishlistPage() {
             {releasedGames.length > 0 && (
               <section>
                 <div className="flex items-baseline gap-2 mb-3">
-                  <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+                  <h2
+                    className="hf-mono"
+                    style={{
+                      fontSize: 10,
+                      letterSpacing: ".12em",
+                      color: "var(--hf-fg-3)",
+                      textTransform: "uppercase",
+                    }}
+                  >
                     Released
                   </h2>
                   <span className="text-xs text-muted-foreground/60">{releasedGames.length}</span>
@@ -248,7 +281,15 @@ export default function WishlistPage() {
             {showUnreleased && upcomingGames.length > 0 && (
               <section>
                 <div className="flex items-baseline gap-2 mb-3">
-                  <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+                  <h2
+                    className="hf-mono"
+                    style={{
+                      fontSize: 10,
+                      letterSpacing: ".12em",
+                      color: "var(--hf-fg-3)",
+                      textTransform: "uppercase",
+                    }}
+                  >
                     Upcoming
                   </h2>
                   <span className="text-xs text-muted-foreground/60">{upcomingGames.length}</span>
@@ -268,7 +309,15 @@ export default function WishlistPage() {
             {showUnreleased && tbaGames.length > 0 && (
               <section>
                 <div className="flex items-baseline gap-2 mb-3">
-                  <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+                  <h2
+                    className="hf-mono"
+                    style={{
+                      fontSize: 10,
+                      letterSpacing: ".12em",
+                      color: "var(--hf-fg-3)",
+                      textTransform: "uppercase",
+                    }}
+                  >
                     To Be Announced
                   </h2>
                   <span className="text-xs text-muted-foreground/60">{tbaGames.length}</span>
