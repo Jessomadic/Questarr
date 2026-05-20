@@ -4,6 +4,7 @@ import { apiRequest } from "@/lib/queryClient";
 import PageToolbar from "./PageToolbar";
 import GameGrid from "./GameGrid";
 import AddGameModal from "./AddGameModal";
+import DashboardOverview from "./DashboardOverview";
 import {
   Bookmark,
   CheckCircle2,
@@ -247,10 +248,23 @@ export default function Dashboard() {
 
   return (
     <div className="h-full overflow-auto p-6" data-testid="layout-dashboard">
-      <div className="space-y-3">
-        {/* Page header */}
+      <div className="space-y-5">
+        {/* Hi-fi overview: hero + KPI strip + queue + recently added */}
+        <DashboardOverview games={games} />
+
+        {/* Library section header */}
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">My Library</h1>
+          <h2
+            className="hf-display"
+            style={{
+              fontSize: 18,
+              fontWeight: 600,
+              letterSpacing: "-0.01em",
+              color: "var(--hf-fg)",
+            }}
+          >
+            My library
+          </h2>
           {stableLibStats.totalGames > 0 && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-sm text-muted-foreground">
               <span>
