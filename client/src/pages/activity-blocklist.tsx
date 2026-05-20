@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import ActivityTabsHeader from "@/components/ActivityTabsHeader";
 
 interface BlocklistItem {
   id: string;
@@ -65,11 +66,12 @@ export default function ActivityBlocklistPage() {
 
   return (
     <div className="h-full overflow-auto p-4 md:p-6 space-y-4">
+      <ActivityTabsHeader active="blocklist" counts={{ blocklist: data?.total ?? 0 }} />
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <Ban className="h-5 w-5 text-muted-foreground" />
-            <h2 className="text-lg font-semibold tracking-normal">Blocklist</h2>
+            <h1 className="hf-page-h1">Blocklist</h1>
             <Badge variant="secondary">{data?.total ?? 0}</Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">

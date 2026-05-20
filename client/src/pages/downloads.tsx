@@ -53,6 +53,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import DownloadDetailsModal from "@/components/DownloadDetailsModal";
+import ActivityTabsHeader from "@/components/ActivityTabsHeader";
 const ClaimDownloadModal = lazy(() => import("@/components/ClaimDownloadModal"));
 const ClaimBatchModal = lazy(() => import("@/components/ClaimBatchModal"));
 
@@ -404,11 +405,14 @@ export default function Downloads() {
     );
   }
 
+  const queueCount = filteredDownloads.length;
+
   return (
     <div className="h-full overflow-auto p-6">
+      <ActivityTabsHeader active="queue" counts={{ queue: queueCount }} />
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h1 className="hf-page-h1">Downloads</h1>
+          <h1 className="hf-page-h1">Queue</h1>
           <p className="text-muted-foreground text-sm mt-0.5">
             Monitor and manage active downloads
           </p>
