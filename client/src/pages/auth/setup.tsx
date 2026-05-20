@@ -7,7 +7,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 // import { useLocation } from "wouter";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -20,7 +19,7 @@ import {
   FormMessage,
   FormDescription,
 } from "@/components/ui/form";
-import { Lock, User, ShieldCheck, Gamepad2, HelpCircle, Info, ExternalLink } from "lucide-react";
+import { Lock, User, Gamepad2, HelpCircle, Info, ExternalLink } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 type SetupForm = {
@@ -103,7 +102,10 @@ export default function SetupPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-background p-4 gap-6">
+    <div
+      className="min-h-screen flex flex-col items-center justify-center p-4 gap-6"
+      style={{ background: "var(--hf-bg)" }}
+    >
       <Alert className="max-w-md border-amber-500/50 bg-amber-500/10 text-amber-600 dark:text-amber-400">
         <Info className="h-4 w-4" />
         <AlertTitle>Upgrading from v1.0?</AlertTitle>
@@ -129,183 +131,209 @@ export default function SetupPage() {
         </AlertDescription>
       </Alert>
 
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <div className="mx-auto bg-primary/10 p-3 rounded-full w-fit mb-2">
-            <ShieldCheck className="h-8 w-8 text-primary" />
+      <div
+        className="w-full max-w-md"
+        style={{
+          background: "var(--hf-bg-1)",
+          border: "1px solid var(--hf-bd)",
+          borderRadius: 14,
+          padding: "32px 28px",
+          boxShadow: "0 20px 60px -20px rgba(0,0,0,.8)",
+        }}
+      >
+        <div className="flex flex-col items-center text-center mb-6">
+          <div
+            className="hf-brand-mark mb-3"
+            style={{ width: 44, height: 44, borderRadius: 10, fontSize: 22 }}
+            aria-hidden="true"
+          >
+            Q
           </div>
-          <CardTitle className="text-2xl font-bold">Initial Setup</CardTitle>
-          <CardDescription>Create your admin account to get started</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <FormField
-                control={form.control}
-                name="username"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Username</FormLabel>
-                    <div className="relative">
-                      <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                      <FormControl>
-                        <Input className="pl-9" placeholder="Choose a username" {...field} />
-                      </FormControl>
-                    </div>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="password"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Password</FormLabel>
-                    <div className="relative">
-                      <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                      <FormControl>
-                        <Input
-                          type="password"
-                          className="pl-9"
-                          placeholder="Choose a password"
-                          {...field}
-                        />
-                      </FormControl>
-                    </div>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="confirmPassword"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Confirm Password</FormLabel>
-                    <div className="relative">
-                      <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                      <FormControl>
-                        <Input
-                          type="password"
-                          className="pl-9"
-                          placeholder="Confirm your password"
-                          {...field}
-                        />
-                      </FormControl>
-                    </div>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              {config && !config.igdb.configured && (
-                <>
-                  <div className="border-t my-4 pt-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <h3 className="font-medium flex items-center gap-2">
-                        <Gamepad2 className="h-4 w-4" />
-                        IGDB Configuration
-                      </h3>
-                      <Popover>
-                        <PopoverTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-6 w-6 rounded-full">
-                            <HelpCircle className="h-4 w-4 text-muted-foreground" />
-                            <span className="sr-only">How to get credentials</span>
-                          </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-80">
-                          <div className="space-y-2 text-sm">
-                            <h4 className="font-bold">How to get IGDB credentials:</h4>
-                            <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
-                              <li>
-                                Go to the{" "}
-                                <a
-                                  href="https://dev.twitch.tv/console"
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="text-primary underline"
-                                >
-                                  Twitch Developer Portal
-                                </a>
-                              </li>
-                              <li>Register a new application (name it 'Questarr')</li>
-                              <li>
-                                Set Redirect URI to{" "}
-                                <code className="bg-muted px-1">http://localhost</code>
-                              </li>
-                              <li>Select 'Application Integration' as category</li>
-                              <li>
-                                Copy the <strong>Client ID</strong>
-                              </li>
-                              <li>
-                                Click 'New Secret' to get your <strong>Client Secret</strong>
-                              </li>
-                            </ol>
-                          </div>
-                        </PopoverContent>
-                      </Popover>
-                    </div>
-                    <p className="text-sm text-muted-foreground mb-4">
-                      IGDB credentials are required to discover and import games.
-                    </p>
+          <h1
+            className="hf-display"
+            style={{ fontSize: 22, fontWeight: 600, color: "var(--hf-fg)" }}
+          >
+            First-run setup
+          </h1>
+          <p
+            className="hf-mono mt-1"
+            style={{
+              fontSize: 10.5,
+              letterSpacing: ".1em",
+              textTransform: "uppercase",
+              color: "var(--hf-fg-3)",
+            }}
+          >
+            Create your admin account
+          </p>
+        </div>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <FormField
+              control={form.control}
+              name="username"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Username</FormLabel>
+                  <div className="relative">
+                    <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                    <FormControl>
+                      <Input className="pl-9" placeholder="Choose a username" {...field} />
+                    </FormControl>
                   </div>
-
-                  <FormField
-                    control={form.control}
-                    name="igdbClientId"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Client ID</FormLabel>
-                        <FormControl>
-                          <Input placeholder="IGDB Client ID" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="igdbClientSecret"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Client Secret</FormLabel>
-                        <FormControl>
-                          <Input type="password" placeholder="IGDB Client Secret" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                        <FormDescription>
-                          <a
-                            href="https://api-docs.igdb.com/#account-creation"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="underline"
-                          >
-                            How to get IGDB credentials
-                          </a>
-                        </FormDescription>
-                      </FormItem>
-                    )}
-                  />
-                </>
+                  <FormMessage />
+                </FormItem>
               )}
+            />
+            <FormField
+              control={form.control}
+              name="password"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Password</FormLabel>
+                  <div className="relative">
+                    <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                    <FormControl>
+                      <Input
+                        type="password"
+                        className="pl-9"
+                        placeholder="Choose a password"
+                        {...field}
+                      />
+                    </FormControl>
+                  </div>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="confirmPassword"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Confirm Password</FormLabel>
+                  <div className="relative">
+                    <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                    <FormControl>
+                      <Input
+                        type="password"
+                        className="pl-9"
+                        placeholder="Confirm your password"
+                        {...field}
+                      />
+                    </FormControl>
+                  </div>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-              <Button
-                type="submit"
-                className="w-full"
-                disabled={setupMutation.isPending || isLoadingConfig}
-              >
-                {isLoadingConfig
-                  ? "Loading..."
-                  : setupMutation.isPending
-                    ? "Creating Account..."
-                    : "Create Account"}
-              </Button>
-            </form>
-          </Form>
-        </CardContent>
-      </Card>
+            {config && !config.igdb.configured && (
+              <>
+                <div className="border-t my-4 pt-4">
+                  <div className="flex items-center gap-2 mb-2">
+                    <h3 className="font-medium flex items-center gap-2">
+                      <Gamepad2 className="h-4 w-4" />
+                      IGDB Configuration
+                    </h3>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button variant="ghost" size="icon" className="h-6 w-6 rounded-full">
+                          <HelpCircle className="h-4 w-4 text-muted-foreground" />
+                          <span className="sr-only">How to get credentials</span>
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-80">
+                        <div className="space-y-2 text-sm">
+                          <h4 className="font-bold">How to get IGDB credentials:</h4>
+                          <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
+                            <li>
+                              Go to the{" "}
+                              <a
+                                href="https://dev.twitch.tv/console"
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-primary underline"
+                              >
+                                Twitch Developer Portal
+                              </a>
+                            </li>
+                            <li>Register a new application (name it 'Questarr')</li>
+                            <li>
+                              Set Redirect URI to{" "}
+                              <code className="bg-muted px-1">http://localhost</code>
+                            </li>
+                            <li>Select 'Application Integration' as category</li>
+                            <li>
+                              Copy the <strong>Client ID</strong>
+                            </li>
+                            <li>
+                              Click 'New Secret' to get your <strong>Client Secret</strong>
+                            </li>
+                          </ol>
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+                  <p className="text-sm text-muted-foreground mb-4">
+                    IGDB credentials are required to discover and import games.
+                  </p>
+                </div>
+
+                <FormField
+                  control={form.control}
+                  name="igdbClientId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Client ID</FormLabel>
+                      <FormControl>
+                        <Input placeholder="IGDB Client ID" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="igdbClientSecret"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Client Secret</FormLabel>
+                      <FormControl>
+                        <Input type="password" placeholder="IGDB Client Secret" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                      <FormDescription>
+                        <a
+                          href="https://api-docs.igdb.com/#account-creation"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline"
+                        >
+                          How to get IGDB credentials
+                        </a>
+                      </FormDescription>
+                    </FormItem>
+                  )}
+                />
+              </>
+            )}
+
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={setupMutation.isPending || isLoadingConfig}
+            >
+              {isLoadingConfig
+                ? "Loading..."
+                : setupMutation.isPending
+                  ? "Creating Account..."
+                  : "Create Account"}
+            </Button>
+          </form>
+        </Form>
+      </div>
     </div>
   );
 }
