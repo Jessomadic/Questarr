@@ -1,8 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { FileText, RefreshCw } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { apiRequest } from "@/lib/queryClient";
 
 interface LogLine {
@@ -16,6 +14,24 @@ interface LogsResponse {
   logPath: string;
 }
 
+// Best-effort log-level detection so we can colour each line. Matches
+// "INFO ", "[INFO]", "level=info", etc.
+function detectLevel(line: string): "info" | "warn" | "error" | "debug" | undefined {
+  const upper = line.toUpperCase();
+  if (/\b(ERROR|ERR|FATAL|PANIC)\b/.test(upper)) return "error";
+  if (/\b(WARN|WARNING)\b/.test(upper)) return "warn";
+  if (/\b(DEBUG|TRACE)\b/.test(upper)) return "debug";
+  if (/\b(INFO|NOTICE)\b/.test(upper)) return "info";
+  return undefined;
+}
+
+function levelColor(level: ReturnType<typeof detectLevel>): string {
+  if (level === "error") return "var(--hf-err)";
+  if (level === "warn") return "var(--hf-warn)";
+  if (level === "debug") return "var(--hf-fg-3)";
+  return "var(--hf-fg-2)";
+}
+
 export default function SystemLogsPage() {
   const { data, isFetching, refetch } = useQuery<LogsResponse>({
     queryKey: ["/api/system/logs"],
@@ -25,16 +41,29 @@ export default function SystemLogsPage() {
     },
   });
 
+  const lines = data?.items ?? [];
+
   return (
     <div className="h-full overflow-auto p-4 md:p-6 space-y-4">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <FileText className="h-5 w-5 text-muted-foreground" />
-            <h2 className="text-lg font-semibold tracking-normal">Logs</h2>
-            <Badge variant="secondary">{data?.total ?? 0}</Badge>
+            <h1 className="hf-page-h1">Logs</h1>
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p
+            className="hf-mono mt-1"
+            style={{
+              fontSize: 10.5,
+              letterSpacing: ".08em",
+              color: "var(--hf-fg-3)",
+              textTransform: "uppercase",
+            }}
+          >
+            <span style={{ color: "var(--hf-fg)" }}>{data?.total ?? 0}</span> lines · secrets
+            redacted
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">
             Recent server log lines with tokens, API keys, passwords, and bearer credentials
             redacted.
           </p>
@@ -45,24 +74,52 @@ export default function SystemLogsPage() {
         </Button>
       </div>
 
-      <Card className="rounded-md">
-        <CardContent className="p-0">
-          <div className="border-b px-3 py-2 text-xs text-muted-foreground break-all">
-            {data?.logPath ?? "server.log"}
-          </div>
-          <div className="max-h-[70vh] overflow-auto">
-            {(data?.items ?? []).length === 0 ? (
-              <div className="py-8 text-center text-sm text-muted-foreground">
-                No log lines are available yet.
-              </div>
-            ) : (
-              <pre className="whitespace-pre-wrap break-words p-3 text-xs leading-relaxed">
-                {(data?.items ?? []).map((item) => item.line).join("\n")}
-              </pre>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+      <div className="hf-card overflow-hidden">
+        <div
+          className="hf-mono flex items-center justify-between gap-2 border-b px-3 py-2"
+          style={{
+            fontSize: 10.5,
+            color: "var(--hf-fg-3)",
+            letterSpacing: ".04em",
+            borderColor: "var(--hf-bd)",
+            background: "var(--hf-bg)",
+          }}
+        >
+          <span className="break-all">{data?.logPath ?? "server.log"}</span>
+          <span style={{ color: "var(--hf-fg-3)" }}>tail · last {lines.length}</span>
+        </div>
+        <div className="max-h-[70vh] overflow-auto" style={{ background: "var(--hf-bg)" }}>
+          {lines.length === 0 ? (
+            <div className="py-8 text-center text-sm text-muted-foreground">
+              No log lines are available yet.
+            </div>
+          ) : (
+            <pre
+              className="hf-mono whitespace-pre-wrap break-words p-3"
+              style={{
+                fontSize: 11,
+                lineHeight: 1.6,
+                color: "var(--hf-fg-2)",
+              }}
+            >
+              {lines.map((item) => {
+                const level = detectLevel(item.line);
+                return (
+                  <div
+                    key={item.id}
+                    style={{
+                      color: levelColor(level),
+                      display: "block",
+                    }}
+                  >
+                    {item.line}
+                  </div>
+                );
+              })}
+            </pre>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

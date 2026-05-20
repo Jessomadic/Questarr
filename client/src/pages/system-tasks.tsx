@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clock3, Play, RefreshCw, ShieldCheck } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -99,10 +98,20 @@ export default function SystemTasksPage() {
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <Clock3 className="h-5 w-5 text-muted-foreground" />
-            <h2 className="text-lg font-semibold tracking-normal">Tasks</h2>
-            <Badge variant="secondary">{data?.total ?? 0}</Badge>
+            <h1 className="hf-page-h1">Tasks</h1>
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p
+            className="hf-mono mt-1"
+            style={{
+              fontSize: 10.5,
+              letterSpacing: ".08em",
+              color: "var(--hf-fg-3)",
+              textTransform: "uppercase",
+            }}
+          >
+            <span style={{ color: "var(--hf-fg)" }}>{data?.total ?? 0}</span> jobs · manual run
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">
             Run release-stabilization maintenance jobs manually.
           </p>
         </div>
@@ -150,7 +159,17 @@ export default function SystemTasksPage() {
           <div className="flex items-center justify-between gap-3 border-b p-3">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-muted-foreground" />
-              <div className="font-medium">Backups</div>
+              <div
+                className="hf-display"
+                style={{ fontSize: 13.5, fontWeight: 600, color: "var(--hf-fg)" }}
+              >
+                Backups
+              </div>
+              {backups?.total != null && (
+                <span className="hf-mono" style={{ fontSize: 11, color: "var(--hf-fg-3)" }}>
+                  · {backups.total}
+                </span>
+              )}
             </div>
             <Button
               size="sm"

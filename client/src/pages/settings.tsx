@@ -654,14 +654,52 @@ export default function SettingsPage() {
         )}
 
         <Tabs defaultValue="general" className="w-full">
-          <TabsList className="mb-8 flex w-full flex-nowrap overflow-x-auto [&>*]:shrink-0">
-            <TabsTrigger value="general">General</TabsTrigger>
-            <TabsTrigger value="rules">Rules</TabsTrigger>
-            <TabsTrigger value="services">Services</TabsTrigger>
-            <TabsTrigger value="account">Account</TabsTrigger>
-            <TabsTrigger value="security">Security</TabsTrigger>
-            <TabsTrigger value="system">System</TabsTrigger>
-            <TabsTrigger value="blacklist">Blacklist</TabsTrigger>
+          <TabsList
+            className="hf-tabs-row mb-8 flex w-full flex-nowrap overflow-x-auto [&>*]:shrink-0 rounded-none bg-transparent p-0 h-auto"
+            style={{ padding: 0 }}
+          >
+            <TabsTrigger
+              value="general"
+              className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none"
+            >
+              General
+            </TabsTrigger>
+            <TabsTrigger
+              value="rules"
+              className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none"
+            >
+              Rules
+            </TabsTrigger>
+            <TabsTrigger
+              value="services"
+              className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none"
+            >
+              Services
+            </TabsTrigger>
+            <TabsTrigger
+              value="account"
+              className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none"
+            >
+              Account
+            </TabsTrigger>
+            <TabsTrigger
+              value="security"
+              className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none"
+            >
+              Security
+            </TabsTrigger>
+            <TabsTrigger
+              value="system"
+              className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none"
+            >
+              System
+            </TabsTrigger>
+            <TabsTrigger
+              value="blacklist"
+              className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none"
+            >
+              Blacklist
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="general" className="space-y-6">

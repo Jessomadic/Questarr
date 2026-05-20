@@ -406,8 +406,19 @@ export default function IndexersPage() {
       <div className="flex justify-between items-center mb-6">
         <div>
           <h1 className="hf-page-h1">Indexers</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">
-            Manage Torznab and Newznab indexers for game discovery
+          <p
+            className="hf-mono mt-1"
+            style={{
+              fontSize: 10.5,
+              letterSpacing: ".08em",
+              color: "var(--hf-fg-3)",
+              textTransform: "uppercase",
+            }}
+          >
+            Torznab · Newznab · Prowlarr
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Manage Torznab and Newznab indexers for game discovery.
           </p>
         </div>
         <div className="flex gap-2">
@@ -527,7 +538,7 @@ export default function IndexersPage() {
         ) : (
           <Card>
             <CardHeader>
-              <CardTitle>No Indexers Configured</CardTitle>
+              <CardTitle className="hf-display text-[15px] font-semibold">No indexers configured</CardTitle>
               <CardDescription>
                 Add your first Torznab indexer to start discovering games. Popular options include
                 Jackett, Prowlarr, or direct Torznab-compatible trackers.

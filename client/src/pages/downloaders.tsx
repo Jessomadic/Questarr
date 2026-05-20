@@ -365,7 +365,18 @@ export default function DownloadersPage() {
       <div className="flex justify-between items-center mb-6">
         <div>
           <h1 className="hf-page-h1">Downloaders</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">
+          <p
+            className="hf-mono mt-1"
+            style={{
+              fontSize: 10.5,
+              letterSpacing: ".08em",
+              color: "var(--hf-fg-3)",
+              textTransform: "uppercase",
+            }}
+          >
+            qBittorrent · Transmission · rTorrent · SABnzbd · NZBGet
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">
             Manage download clients for automated downloads. Downloads are sent to enabled clients
             in priority order (lowest number first), with automatic fallback if a client fails.
           </p>
@@ -481,7 +492,7 @@ export default function DownloadersPage() {
         ) : (
           <Card>
             <CardHeader>
-              <CardTitle>No Downloaders Configured</CardTitle>
+              <CardTitle className="hf-display text-[15px] font-semibold">No downloaders configured</CardTitle>
               <CardDescription>
                 Add your first downloader client to enable automated downloads. Supported clients
                 include Transmission, rTorrent, qBittorrent, SABnzbd, and NZBGet.
