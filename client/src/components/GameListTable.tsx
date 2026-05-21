@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useState } from "react";
+import { useLocation } from "wouter";
 import { Download, MoreHorizontal } from "lucide-react";
 import { type Game } from "@shared/schema";
 import { type GameStatus } from "./StatusBadge";
@@ -13,7 +14,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const GameDetailsModal = lazy(() => import("./GameDetailsModal"));
 const GameDownloadDialog = lazy(() => import("./GameDownloadDialog"));
 
 interface GameListTableProps {
@@ -44,7 +44,7 @@ export default function GameListTable({
   selectedGameIds,
   onToggleSelected,
 }: Readonly<GameListTableProps>) {
-  const [detailsGame, setDetailsGame] = useState<Game | null>(null);
+  const [, navigate] = useLocation();
   const [downloadGame, setDownloadGame] = useState<Game | null>(null);
 
   return (
@@ -72,7 +72,7 @@ export default function GameListTable({
               return (
                 <tr
                   key={game.id}
-                  onClick={() => setDetailsGame(game)}
+                  onClick={() => navigate(`/game/${game.id}`)}
                   style={{ cursor: "pointer" }}
                   data-testid={`row-library-${game.id}`}
                 >
@@ -161,7 +161,7 @@ export default function GameListTable({
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => setDetailsGame(game)}>
+                          <DropdownMenuItem onClick={() => navigate(`/game/${game.id}`)}>
                             View details
                           </DropdownMenuItem>
                           <DropdownMenuItem
@@ -185,17 +185,6 @@ export default function GameListTable({
         </table>
       </div>
 
-      {detailsGame && (
-        <Suspense fallback={<LazyModalFallback />}>
-          <GameDetailsModal
-            game={detailsGame}
-            open={!!detailsGame}
-            onOpenChange={(open) => {
-              if (!open) setDetailsGame(null);
-            }}
-          />
-        </Suspense>
-      )}
       {downloadGame && (
         <Suspense fallback={<LazyModalFallback />}>
           <GameDownloadDialog

@@ -21,6 +21,7 @@ const SettingsPage = lazy(() => import("@/pages/settings"));
 const ArrPlaceholderPage = lazy(() => import("@/pages/arr-placeholder"));
 const NotFound = lazy(() => import("@/pages/not-found"));
 const LibraryPage = lazy(() => import("@/pages/library"));
+const GameDetailsPage = lazy(() => import("@/pages/game-details"));
 const CalendarPage = lazy(() => import("@/pages/calendar"));
 const WishlistPage = lazy(() => import("@/pages/wishlist"));
 const XrelReleasesPage = lazy(() => import("@/pages/xrel-releases"));
@@ -60,6 +61,7 @@ function Router() {
         <Route path="/system/tasks" component={SystemTasksPage} />
         <Route path="/system/logs" component={SystemLogsPage} />
         <Route path="/library" component={LibraryPage} />
+        <Route path="/game/:id" component={GameDetailsPage} />
         <Route path="/calendar" component={CalendarPage} />
         <Route path="/wishlist" component={WishlistPage} />
         <Route path="/wanted" component={WishlistPage} />
@@ -83,7 +85,8 @@ function App() {
   const [location, navigate] = useLocation();
 
   const getPageTitle = (path: string) => {
-    if (path.startsWith("/activity/queue")) return "Queue";
+    if (path.startsWith("/game/")) return "Library";
+    if (path.startsWith("/activity/queue")) return "Downloads";
     if (path.startsWith("/activity/history")) return "History";
     if (path.startsWith("/activity/blocklist")) return "Blocklist";
     if (path.startsWith("/activity")) return "Activity";

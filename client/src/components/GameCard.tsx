@@ -18,6 +18,7 @@ import { apiRequest, ApiError } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import LazyModalFallback from "./LazyModalFallback";
 import { getReleaseStatus } from "@/lib/game-utils";
+import { useLocation } from "wouter";
 
 const GameDetailsModal = lazy(() => import("./GameDetailsModal"));
 
@@ -48,6 +49,7 @@ const GameCard = ({
 }: GameCardProps) => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [, navigate] = useLocation();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -99,9 +101,14 @@ const GameCard = ({
   };
 
   const handleDetailsClick = () => {
-    console.warn(`View details triggered for game: ${game.title}`);
-    setDetailsOpen(true);
     onViewDetails?.(game.id);
+    // Discovery games aren't saved yet (temp id), so they can't be routed to —
+    // keep the modal for them. Library games open the full-screen details page.
+    if (isDiscovery || isDiscoveryId(game.id)) {
+      setDetailsOpen(true);
+    } else {
+      navigate(`/game/${game.id}`);
+    }
   };
 
   const handleDownloadClick = async () => {
