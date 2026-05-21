@@ -44,6 +44,27 @@ import { useViewControls } from "@/hooks/use-view-controls";
 import { useLocalStorageState } from "@/hooks/use-local-storage-state";
 import { setAddGamePendingQuery, clearAddGamePendingQuery } from "@/lib/add-game-store";
 
+export interface PreloadCompleteResult {
+  searched: number;
+  cached: number;
+  skipped: number;
+  failed: number;
+  skippedUnreleased?: number;
+  skippedNoXrel?: number;
+}
+
+export function formatPreloadCompleteDescription(result: PreloadCompleteResult): string {
+  const skipReasons = [
+    result.skippedUnreleased ? `${result.skippedUnreleased} unreleased` : null,
+    result.skippedNoXrel ? `${result.skippedNoXrel} not on xREL` : null,
+  ].filter(Boolean);
+  const skipSuffix = skipReasons.length > 0 ? ` (${skipReasons.join(", ")})` : "";
+  const totalSkipped =
+    result.skipped + (result.skippedUnreleased ?? 0) + (result.skippedNoXrel ?? 0);
+  const failedSuffix = result.failed ? `, ${result.failed} failed` : "";
+  return `${result.searched} searched, ${result.cached} already cached, ${totalSkipped} skipped${skipSuffix}${failedSuffix}.`;
+}
+
 export default function Dashboard() {
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
@@ -178,16 +199,9 @@ export default function Dashboard() {
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["/api/games"] });
-      const skipReasons = [
-        result.skippedUnreleased ? `${result.skippedUnreleased} unreleased` : null,
-        result.skippedNoXrel ? `${result.skippedNoXrel} not on xREL` : null,
-      ].filter(Boolean);
-      const skipSuffix = skipReasons.length > 0 ? ` (${skipReasons.join(", ")})` : "";
-      const totalSkipped =
-        result.skipped + (result.skippedUnreleased ?? 0) + (result.skippedNoXrel ?? 0);
       toast({
         title: "Search preload complete",
-        description: `${result.searched} searched, ${result.cached} already cached, ${totalSkipped} skipped${skipSuffix}${result.failed ? `, ${result.failed} failed` : ""}.`,
+        description: formatPreloadCompleteDescription(result),
       });
     },
     onError: (error: Error) => {

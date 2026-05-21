@@ -665,4 +665,34 @@ describe("GameDetailsModal", () => {
       expect(screen.queryByRole("button", { name: /show less/i })).not.toBeInTheDocument();
     });
   });
+
+  describe("Monitor button integration", () => {
+    it("renders the MonitorBtn in the unmonitored state for a game without a monitored flag", () => {
+      renderComponent();
+      const btn = screen.getByTestId("btn-monitor-1");
+      expect(btn).toBeInTheDocument();
+      expect(btn).toHaveAttribute("aria-pressed", "false");
+      expect(btn).toHaveAttribute("aria-label", "Start monitoring this game for new releases");
+      expect(btn).toHaveTextContent("Monitor");
+    });
+
+    it("renders the MonitorBtn in the monitored state when game.monitored is true", () => {
+      renderComponent({ ...mockGame, monitored: true } as typeof mockGame);
+      const btn = screen.getByTestId("btn-monitor-1");
+      expect(btn).toHaveAttribute("aria-pressed", "true");
+      expect(btn).toHaveAttribute("aria-label", "Stop monitoring this game");
+      expect(btn).toHaveTextContent("Monitored");
+    });
+
+    it("fires a PATCH to the monitored endpoint when clicked", async () => {
+      renderComponent();
+      fireEvent.click(screen.getByTestId("btn-monitor-1"));
+      await waitFor(() => {
+        expect(global.fetch).toHaveBeenCalledWith(
+          expect.stringContaining("/api/games/1/monitored"),
+          expect.objectContaining({ method: "PATCH" })
+        );
+      });
+    });
+  });
 });
