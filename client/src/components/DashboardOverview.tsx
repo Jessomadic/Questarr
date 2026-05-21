@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Pause, ExternalLink, ArrowRight, RefreshCw, MoreHorizontal } from "lucide-react";
-import type { DownloadStatus, Game } from "@shared/schema";
+import type { DownloadStatus, Game, Notification } from "@shared/schema";
 import CoverBackdrop from "@/components/CoverBackdrop";
 
 interface StorageInfo {
@@ -124,16 +124,22 @@ export default function DashboardOverview({ games }: Readonly<DashboardOverviewP
     refetchInterval: 5 * 60 * 1000,
   });
 
+  const { data: notifications = [] } = useQuery<Notification[]>({
+    queryKey: ["/api/notifications"],
+    refetchInterval: 30 * 1000,
+  });
+
   const downloads = useMemo(() => downloadsData?.downloads ?? [], [downloadsData?.downloads]);
 
   const counts = useMemo(() => {
     const c = { library: 0, wanted: 0, owned: 0, completed: 0, downloading: 0 };
     for (const g of games) {
+      if (g.hidden) continue;
+      c.library++;
       if (g.status === "wanted") c.wanted++;
       else if (g.status === "owned") c.owned++;
       else if (g.status === "completed") c.completed++;
       else if (g.status === "downloading") c.downloading++;
-      if (["owned", "completed", "downloading"].includes(g.status)) c.library++;
     }
     return c;
   }, [games]);
@@ -174,6 +180,22 @@ export default function DashboardOverview({ games }: Readonly<DashboardOverviewP
     return { free, total, used, pct: Math.max(0, Math.min(100, (used / total) * 100)) };
   }, [storageInfo]);
 
+  // Upcoming releases for wanted games, soonest first.
+  const comingSoon = useMemo(() => {
+    const now = Date.now();
+    return [...games]
+      .filter((g) => {
+        if (g.status !== "wanted" || g.hidden || !g.releaseDate) return false;
+        const t = new Date(g.releaseDate).getTime();
+        return Number.isFinite(t) && t > now;
+      })
+      .sort((a, b) => new Date(a.releaseDate!).getTime() - new Date(b.releaseDate!).getTime())
+      .slice(0, 6);
+  }, [games]);
+
+  // Most-recent notifications used as the system activity feed.
+  const activityEvents = useMemo(() => notifications.slice(0, 7), [notifications]);
+
   return (
     <div className="space-y-3">
       {/* ── HERO ── (Cinemascope move) */}
@@ -190,7 +212,7 @@ export default function DashboardOverview({ games }: Readonly<DashboardOverviewP
         <KpiCard
           k="Library"
           v={counts.library.toLocaleString()}
-          t={<span className="hf-fg3">all owned · completed · downloading</span>}
+          t={<span className="hf-fg3">games tracked</span>}
         />
         <KpiCard
           k="Wanted"
@@ -366,39 +388,172 @@ export default function DashboardOverview({ games }: Readonly<DashboardOverviewP
               <p className="text-xs mt-1">Grab a release and it'll appear here.</p>
             </div>
           )}
-        </div>
 
-        {/* Recently added card */}
-        <div className="hf-card p-4">
-          <div className="flex items-center mb-3">
-            <h3
-              className="hf-display m-0"
-              style={{ fontSize: 13, fontWeight: 600, color: "var(--hf-fg)" }}
-            >
-              Recently added
-            </h3>
-            <span className="hf-mono hf-fg3 ml-2" style={{ fontSize: 10 }}>
-              · {recentlyAdded.length} {recentlyAdded.length === 1 ? "title" : "titles"}
-            </span>
-            <span className="hf-spacer" />
-            <button type="button" className="hf-btn sm ghost" aria-label="Open library">
-              Library
-              <ArrowRight size={12} />
-            </button>
-          </div>
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {recentlyAdded.length === 0 ? (
-              <div
-                className="text-center w-full py-6"
-                style={{ color: "var(--hf-fg-3)", fontSize: 12 }}
+          {/* Coming soon strip — lives inside the queue card, matching the design */}
+          <div
+            className="mt-auto"
+            style={{ borderTop: "1px solid var(--hf-bd)", padding: "14px 16px" }}
+          >
+            <div className="flex items-center mb-2.5">
+              <h3
+                className="hf-display m-0"
+                style={{ fontSize: 13, fontWeight: 600, color: "var(--hf-fg)" }}
               >
-                Nothing added yet.
+                Coming soon
+              </h3>
+              <span className="hf-mono hf-fg3 ml-2" style={{ fontSize: 10 }}>
+                · {comingSoon.length} wishlist {comingSoon.length === 1 ? "release" : "releases"}
+              </span>
+              <span className="hf-spacer" />
+              <button type="button" className="hf-btn sm ghost" aria-label="Open calendar">
+                View calendar
+                <ArrowRight size={12} />
+              </button>
+            </div>
+            {comingSoon.length === 0 ? (
+              <div style={{ color: "var(--hf-fg-3)", fontSize: 12 }}>
+                No upcoming wishlist releases.
               </div>
             ) : (
-              recentlyAdded.map((g) => (
-                <CoverArt key={g.id} game={g} width={60} height={80} rounded={4} />
-              ))
+              <div className="flex gap-2.5 overflow-x-auto pb-1">
+                {comingSoon.map((g) => (
+                  <div key={g.id} style={{ width: 76, flexShrink: 0 }}>
+                    <CoverArt game={g} width={76} height={102} rounded={4} />
+                    <div
+                      className="hf-mono hf-fg3"
+                      style={{ fontSize: 9.5, marginTop: 4, letterSpacing: ".04em" }}
+                    >
+                      {new Date(g.releaseDate!)
+                        .toLocaleDateString(undefined, { month: "short", day: "numeric" })
+                        .toUpperCase()}
+                    </div>
+                    <div
+                      className="truncate"
+                      style={{ fontSize: 11, lineHeight: 1.1, marginTop: 1, fontWeight: 500 }}
+                    >
+                      {g.title}
+                    </div>
+                  </div>
+                ))}
+              </div>
             )}
+          </div>
+        </div>
+
+        {/* Right column: system activity + recently added */}
+        <div className="flex flex-col gap-3 min-h-0">
+          {/* System activity card */}
+          <div className="hf-card flex flex-col overflow-hidden flex-1 min-h-0">
+            <div className="hf-card-h">
+              <h3>System activity</h3>
+              <span className="hf-spacer" />
+              <button type="button" className="hf-btn sm ghost" aria-label="View all events">
+                All events
+                <ArrowRight size={12} />
+              </button>
+            </div>
+            <div className="flex flex-col gap-2 p-3.5 overflow-hidden flex-1">
+              {activityEvents.length === 0 ? (
+                <div style={{ color: "var(--hf-fg-3)", fontSize: 12 }} className="py-2">
+                  No recent activity.
+                </div>
+              ) : (
+                activityEvents.map((event, i) => {
+                  const tone =
+                    event.type === "success" || event.type === "download_complete"
+                      ? "var(--hf-ok)"
+                      : event.type === "warning" || event.type === "error"
+                        ? "var(--hf-warn)"
+                        : "var(--hf-fg-3)";
+                  const time = event.createdAt
+                    ? new Date(event.createdAt).toLocaleTimeString(undefined, {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        hour12: false,
+                      })
+                    : "";
+                  return (
+                    <div
+                      key={event.id}
+                      className="flex gap-2.5 items-start"
+                      style={{
+                        paddingBottom: 8,
+                        borderBottom:
+                          i < activityEvents.length - 1 ? "1px solid var(--hf-bd)" : "none",
+                      }}
+                    >
+                      <span
+                        className="hf-mono hf-fg3 flex-shrink-0"
+                        style={{ fontSize: 10.5, width: 38, paddingTop: 1 }}
+                      >
+                        {time}
+                      </span>
+                      <span
+                        style={{
+                          width: 4,
+                          height: 4,
+                          borderRadius: 2,
+                          background: tone,
+                          marginTop: 6,
+                          flexShrink: 0,
+                        }}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <span
+                          className="hf-mono"
+                          style={{
+                            fontSize: 10,
+                            letterSpacing: ".06em",
+                            color: tone,
+                            marginRight: 6,
+                            textTransform: "uppercase",
+                          }}
+                        >
+                          {event.title}
+                        </span>
+                        <span style={{ fontSize: 12, color: "var(--hf-fg-2)" }}>
+                          {event.message}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Recently added card */}
+          <div className="hf-card p-4">
+            <div className="flex items-center mb-3">
+              <h3
+                className="hf-display m-0"
+                style={{ fontSize: 13, fontWeight: 600, color: "var(--hf-fg)" }}
+              >
+                Recently added
+              </h3>
+              <span className="hf-mono hf-fg3 ml-2" style={{ fontSize: 10 }}>
+                · {recentlyAdded.length} {recentlyAdded.length === 1 ? "title" : "titles"}
+              </span>
+              <span className="hf-spacer" />
+              <button type="button" className="hf-btn sm ghost" aria-label="Open library">
+                Library
+                <ArrowRight size={12} />
+              </button>
+            </div>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {recentlyAdded.length === 0 ? (
+                <div
+                  className="text-center w-full py-6"
+                  style={{ color: "var(--hf-fg-3)", fontSize: 12 }}
+                >
+                  Nothing added yet.
+                </div>
+              ) : (
+                recentlyAdded.map((g) => (
+                  <CoverArt key={g.id} game={g} width={60} height={80} rounded={4} />
+                ))
+              )}
+            </div>
           </div>
         </div>
       </div>

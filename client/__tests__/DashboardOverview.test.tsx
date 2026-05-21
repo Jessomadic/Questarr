@@ -73,8 +73,8 @@ describe("DashboardOverview KPIs", () => {
       return node.closest(".hf-kpi") as HTMLElement;
     };
 
-    // owned + completed + downloading = 4
-    expect(kpiByLabel("Library")).toHaveTextContent("4");
+    // Library KPI counts every non-hidden game (full catalog) = 6
+    expect(kpiByLabel("Library")).toHaveTextContent("6");
     expect(kpiByLabel("Wanted")).toHaveTextContent("2");
     expect(kpiByLabel("Owned")).toHaveTextContent("2");
     // Owned card secondary line shows completed count.

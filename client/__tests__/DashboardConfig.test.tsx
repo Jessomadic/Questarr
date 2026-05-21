@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import Dashboard from "../src/components/Dashboard";
 import React from "react";
@@ -13,11 +13,9 @@ vi.mock("@/hooks/use-toast", () => ({
   }),
 }));
 
-// Mock fetch for QueryClient
-global.fetch = vi.fn().mockResolvedValue({
-  ok: true,
-  json: () => Promise.resolve([]),
-});
+// The Dashboard is now an overview-only surface (hero + KPI strip + queue +
+// system activity + recently-added + coming-soon). The library grid moved to
+// the Library page, so these tests just assert the overview renders.
 
 const createTestQueryClient = () =>
   new QueryClient({
@@ -28,103 +26,79 @@ const createTestQueryClient = () =>
     },
   });
 
-describe("Dashboard Configuration", () => {
+function renderDashboard(games: unknown[] = []) {
+  global.fetch = vi.fn().mockImplementation((url: string) =>
+    Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve(String(url).includes("/api/games") ? games : []),
+    })
+  );
+
+  const queryClient = createTestQueryClient();
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <Dashboard />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+}
+
+describe("Dashboard overview", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
   });
 
-  it("should persist grid column preference to local storage", async () => {
-    const queryClient = createTestQueryClient();
-    render(
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <Dashboard />
-        </TooltipProvider>
-      </QueryClientProvider>
-    );
-
-    // Initial value (default 5)
-    expect(localStorage.getItem("dashboardGridColumns")).toBe("5");
-
-    // Click grid settings button to open the popover
-    const layoutToggle = screen.getByLabelText("Grid settings");
-    fireEvent.click(layoutToggle);
-
-    // Verify popover is shown
-    expect(screen.getByText("Grid Columns")).toBeDefined();
-
-    // Change setting in localStorage manually to simulate preference change
-    localStorage.setItem("dashboardGridColumns", "8");
+  it("renders the overview shell", () => {
+    renderDashboard();
+    expect(screen.getByTestId("layout-dashboard")).toBeInTheDocument();
   });
 
-  it("hides upcoming games when the 'Hide upcoming games' filter is on", async () => {
-    const games = [
+  it("renders the overview section headers", async () => {
+    renderDashboard([
       {
-        id: "released-1",
-        title: "Released Game",
-        status: "wanted",
-        releaseDate: "2020-01-01",
-        releaseStatus: "released",
+        id: "g1",
+        title: "Owned Game",
+        status: "owned",
         hidden: false,
         genres: [],
         platforms: [],
       },
       {
-        id: "upcoming-1",
-        title: "Upcoming Game",
+        id: "g2",
+        title: "Wanted Game",
         status: "wanted",
-        releaseDate: "2999-01-01",
-        releaseStatus: "upcoming",
         hidden: false,
         genres: [],
         platforms: [],
       },
-    ];
-    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation((url: string) =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(String(url).includes("/api/games") ? games : []),
-      })
-    );
-
-    const queryClient = createTestQueryClient();
-    render(
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <Dashboard />
-        </TooltipProvider>
-      </QueryClientProvider>
-    );
+    ]);
 
     await waitFor(() => {
-      expect(screen.getByText("Released Game")).toBeInTheDocument();
-      expect(screen.getByText("Upcoming Game")).toBeInTheDocument();
+      // Library appears in both the KPI strip and the recently-added "Library"
+      // link, so assert the unique section headers instead.
+      expect(screen.getByText("Download queue")).toBeInTheDocument();
+      expect(screen.getByText("System activity")).toBeInTheDocument();
+      expect(screen.getByText("Recently added")).toBeInTheDocument();
+      expect(screen.getByText("Coming soon")).toBeInTheDocument();
     });
-
-    fireEvent.click(screen.getByRole("button", { name: /filters/i }));
-    fireEvent.click(screen.getByLabelText("Hide upcoming games"));
-
-    await waitFor(() => {
-      expect(screen.queryByText("Upcoming Game")).not.toBeInTheDocument();
-    });
-    expect(screen.getByText("Released Game")).toBeInTheDocument();
   });
 
-  it("should load grid column preference from local storage on mount", () => {
-    localStorage.setItem("dashboardGridColumns", "7");
+  it("does not render the library cover grid on the dashboard", () => {
+    renderDashboard([
+      {
+        id: "g1",
+        title: "Some Owned Game",
+        status: "owned",
+        hidden: false,
+        genres: [],
+        platforms: [],
+      },
+    ]);
 
-    const queryClient = createTestQueryClient();
-    render(
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <Dashboard />
-        </TooltipProvider>
-      </QueryClientProvider>
-    );
-
-    // We can't easily see the internal state of Dashboard,
-    // but we can check if it stays '7' in localStorage (it shouldn't overwrite with '5')
-    expect(localStorage.getItem("dashboardGridColumns")).toBe("7");
+    // The "My library" section heading lived on the old combined dashboard and
+    // must not appear now that the dashboard is overview-only.
+    expect(screen.queryByText("My library")).not.toBeInTheDocument();
   });
 });

@@ -8,12 +8,13 @@ import { useHiddenMutation } from "@/hooks/use-hidden-mutation";
 import { useToast } from "@/hooks/use-toast";
 import EmptyState from "@/components/EmptyState";
 import GameFilterPills from "@/components/GameFilterPills";
-import { Bookmark, Gamepad2 } from "lucide-react";
+import { Bookmark, Gamepad2, Loader2, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useViewControls } from "@/hooks/use-view-controls";
 import PageToolbar from "@/components/PageToolbar";
 import { useDownloadSummary } from "@/hooks/use-download-summary";
 
-type StatusChip = "all" | "owned" | "completed" | "downloading";
+type StatusChip = "all" | "wanted" | "owned" | "completed" | "downloading";
 
 export default function LibraryPage() {
   const { toast } = useToast();
@@ -29,7 +30,7 @@ export default function LibraryPage() {
   const [statusFilter, setStatusFilter] = useState<StatusChip>("all");
 
   const { data: games = [], isLoading } = useQuery<Game[]>({
-    queryKey: ["/api/games?status=owned,completed,downloading&includeHidden=true"],
+    queryKey: ["/api/games?includeHidden=true"],
   });
 
   const libraryGames = useMemo(() => {
@@ -40,9 +41,10 @@ export default function LibraryPage() {
   }, [games, showHiddenOnly, showSearchResultsOnly]);
 
   const statusCounts = useMemo(() => {
-    const c = { all: libraryGames.length, owned: 0, completed: 0, downloading: 0 };
+    const c = { all: libraryGames.length, wanted: 0, owned: 0, completed: 0, downloading: 0 };
     for (const g of libraryGames) {
-      if (g.status === "owned") c.owned++;
+      if (g.status === "wanted") c.wanted++;
+      else if (g.status === "owned") c.owned++;
       else if (g.status === "completed") c.completed++;
       else if (g.status === "downloading") c.downloading++;
     }
@@ -94,6 +96,39 @@ export default function LibraryPage() {
     errorMessage: "Failed to update game visibility",
   });
 
+  // Bulk indexer preload for the currently-displayed games. The server skips
+  // unreleased titles and games with no xREL PreDB entries.
+  const preloadSearchMutation = useMutation({
+    mutationFn: async (gameIds: string[]) => {
+      const response = await apiRequest("POST", "/api/search/preload", { gameIds });
+      return response.json() as Promise<{
+        searched: number;
+        cached: number;
+        skipped: number;
+        skippedUnreleased?: number;
+        skippedNoXrel?: number;
+        failed: number;
+      }>;
+    },
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/games"] });
+      const skipReasons = [
+        result.skippedUnreleased ? `${result.skippedUnreleased} unreleased` : null,
+        result.skippedNoXrel ? `${result.skippedNoXrel} not on xREL` : null,
+      ].filter(Boolean);
+      const suffix = skipReasons.length > 0 ? ` (${skipReasons.join(", ")})` : "";
+      const totalSkipped =
+        result.skipped + (result.skippedUnreleased ?? 0) + (result.skippedNoXrel ?? 0);
+      toast({
+        title: "Search complete",
+        description: `${result.searched} searched, ${result.cached} cached, ${totalSkipped} skipped${suffix}${result.failed ? `, ${result.failed} failed` : ""}.`,
+      });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Search failed", description: error.message, variant: "destructive" });
+    },
+  });
+
   return (
     <div className="h-full overflow-auto p-6">
       <div className="space-y-3">
@@ -109,7 +144,9 @@ export default function LibraryPage() {
                 textTransform: "uppercase",
               }}
             >
-              <span style={{ color: "var(--hf-fg)" }}>{games.length}</span> games
+              <span style={{ color: "var(--hf-fg)" }}>{statusCounts.all}</span> games
+              <span className="mx-2 opacity-40">·</span>
+              <span style={{ color: "var(--hf-fg)" }}>{statusCounts.wanted}</span> wanted
               <span className="mx-2 opacity-40">·</span>
               <span style={{ color: "var(--hf-fg)" }}>{statusCounts.owned}</span> owned
               <span className="mx-2 opacity-40">·</span>
@@ -138,6 +175,13 @@ export default function LibraryPage() {
               count={statusCounts.all}
               active={statusFilter === "all"}
               onClick={() => setStatusFilter("all")}
+            />
+            <StatusChipButton
+              value="wanted"
+              label="Wanted"
+              count={statusCounts.wanted}
+              active={statusFilter === "wanted"}
+              onClick={() => setStatusFilter("wanted")}
             />
             <StatusChipButton
               value="owned"
@@ -206,6 +250,22 @@ export default function LibraryPage() {
             listDensity,
             onListDensityChange: setListDensity,
           }}
+          actions={
+            <Button
+              variant="default"
+              size="sm"
+              className="h-8 gap-1.5"
+              onClick={() => preloadSearchMutation.mutate(displayedGames.map((g) => g.id))}
+              disabled={displayedGames.length === 0 || preloadSearchMutation.isPending}
+            >
+              {preloadSearchMutation.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Search className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden sm:inline">Search all</span>
+            </Button>
+          }
         />
 
         {games.length === 0 && !isLoading ? (
