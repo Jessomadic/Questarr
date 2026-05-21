@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FileText, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/queryClient";
+import SystemTabsHeader from "@/components/SystemTabsHeader";
 
 interface LogLine {
   id: number;
@@ -45,6 +46,7 @@ export default function SystemLogsPage() {
 
   return (
     <div className="h-full overflow-auto p-4 md:p-6 space-y-4">
+      <SystemTabsHeader active="logs" />
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
