@@ -112,12 +112,22 @@ describe("SetupPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Providers" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Indexers" })).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Finish" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Downloaders" })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Library paths", level: 2 })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Done" })).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole("button", { name: /create account/i }));
@@ -198,12 +208,22 @@ describe("SetupPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Providers" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Indexers" })).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Finish" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Downloaders" })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Library paths", level: 2 })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Done" })).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole("button", { name: /create account/i }));

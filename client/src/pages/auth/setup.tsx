@@ -61,10 +61,74 @@ type SetupStatus = {
   };
 };
 
-type SetupStepId = "account" | "igdb" | "connections" | "finish";
+type SetupStepId = "account" | "igdb" | "indexers" | "downloaders" | "library" | "finish";
 type CheckState = "ok" | "checking" | "pending" | "warning" | "error";
 
-const STEP_ORDER: SetupStepId[] = ["account", "igdb", "connections", "finish"];
+const STEP_ORDER: SetupStepId[] = [
+  "account",
+  "igdb",
+  "indexers",
+  "downloaders",
+  "library",
+  "finish",
+];
+
+interface PresetCard {
+  label: string;
+  detail: string;
+  recommended?: boolean;
+}
+
+const INDEXER_PRESETS: PresetCard[] = [
+  { label: "Prowlarr", detail: "Bulk source · recommended", recommended: true },
+  { label: "Jackett", detail: "Self-hosted · Torznab" },
+  { label: "Generic Torznab", detail: "Any Torznab/Newznab URL" },
+  { label: "Skip for now", detail: "Configure later in Settings → Indexers" },
+];
+
+const DOWNLOADER_PRESETS: PresetCard[] = [
+  { label: "qBittorrent", detail: "Torrent · recommended", recommended: true },
+  { label: "SABnzbd", detail: "Usenet" },
+  { label: "Transmission", detail: "Torrent" },
+  { label: "Skip for now", detail: "Configure later in Settings → Downloaders" },
+];
+
+function PresetCardGrid({ presets }: Readonly<{ presets: PresetCard[] }>) {
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      {presets.map((p) => (
+        <div
+          key={p.label}
+          className="rounded-md p-3"
+          style={{
+            background: p.recommended ? "var(--hf-accent-soft)" : "var(--hf-bg-2)",
+            border: `1px solid ${p.recommended ? "var(--hf-accent-line)" : "var(--hf-bd)"}`,
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <span style={{ fontSize: 12.5, fontWeight: 500, color: "var(--hf-fg)" }}>
+              {p.label}
+            </span>
+            {p.recommended && (
+              <span
+                className="hf-mono"
+                style={{
+                  fontSize: 9,
+                  letterSpacing: ".08em",
+                  textTransform: "uppercase",
+                  color: "var(--hf-accent)",
+                }}
+              >
+                Recommended
+              </span>
+            )}
+          </div>
+          <div style={{ fontSize: 10.5, color: "var(--hf-fg-3)", marginTop: 2 }}>{p.detail}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function CheckPill({
   state,
@@ -293,19 +357,32 @@ export default function SetupPage() {
               : "Required",
       },
       {
-        id: "connections" as const,
-        title: "Providers",
-        description: "Review indexer and downloader readiness.",
-        complete: indexerReady && downloaderReady,
-        state: indexerReady && downloaderReady ? ("ok" as const) : ("warning" as const),
-        stateLabel:
-          indexerReady && downloaderReady
-            ? "Connections OK"
-            : `${Number(indexerReady) + Number(downloaderReady)}/2 ready`,
+        id: "indexers" as const,
+        title: "Indexers",
+        description: "Connect a search source (optional).",
+        complete: indexerReady,
+        state: indexerReady ? ("ok" as const) : ("pending" as const),
+        stateLabel: indexerReady ? "Connection OK" : "Optional",
+      },
+      {
+        id: "downloaders" as const,
+        title: "Downloaders",
+        description: "Connect a download client (optional).",
+        complete: downloaderReady,
+        state: downloaderReady ? ("ok" as const) : ("pending" as const),
+        stateLabel: downloaderReady ? "Connection OK" : "Optional",
+      },
+      {
+        id: "library" as const,
+        title: "Library paths",
+        description: "Where imported games live (optional).",
+        complete: false,
+        state: "pending" as const,
+        stateLabel: "Optional",
       },
       {
         id: "finish" as const,
-        title: "Finish",
+        title: "Done",
         description: "Review and create the account.",
         complete: accountReady && igdbFieldsReady,
         state: accountReady && igdbFieldsReady ? ("ok" as const) : ("pending" as const),
@@ -640,53 +717,57 @@ export default function SetupPage() {
                   </section>
                 )}
 
-                {activeStep === "connections" && (
-                  <section className="grid gap-4">
-                    <ConnectionCard
-                      icon={<Gamepad2 className="h-4 w-4" />}
-                      title="IGDB"
-                      detail={igdbCheck.message}
-                      state={isIgdbConfigured ? "ok" : igdbCheck.state}
-                      stateLabel={
-                        isIgdbConfigured || igdbCheck.state === "ok"
-                          ? "Connection OK"
-                          : igdbCheck.message
-                      }
-                    />
+                {activeStep === "indexers" && (
+                  <section className="space-y-4">
                     <ConnectionCard
                       icon={<Database className="h-4 w-4" />}
                       title="Indexer"
                       detail={
                         indexerReady
                           ? `${indexerStatus?.count ?? 0} enabled indexer${indexerStatus?.count === 1 ? "" : "s"} ready for search.`
-                          : "No enabled indexer was found yet. Add one after setup to search releases."
+                          : "Connect Questarr to where it searches for releases. You can skip this and add one later in Settings → Indexers."
                       }
-                      state={
-                        indexerReady
-                          ? "ok"
-                          : indexerStatus?.status === "unknown"
-                            ? "warning"
-                            : "pending"
-                      }
-                      stateLabel={indexerReady ? "Connection OK" : "Needed after setup"}
+                      state={indexerReady ? "ok" : "pending"}
+                      stateLabel={indexerReady ? "Connection OK" : "Optional"}
                     />
+                    <PresetCardGrid presets={INDEXER_PRESETS} />
+                    <p className="text-xs leading-5" style={{ color: "var(--hf-fg-3)" }}>
+                      Indexer setup needs your admin account first — finish the wizard, then add one
+                      from Settings → Indexers.
+                    </p>
+                  </section>
+                )}
+
+                {activeStep === "downloaders" && (
+                  <section className="space-y-4">
                     <ConnectionCard
                       icon={<Server className="h-4 w-4" />}
                       title="Downloader"
                       detail={
                         downloaderReady
                           ? `${downloaderStatus?.count ?? 0} enabled downloader${downloaderStatus?.count === 1 ? "" : "s"} ready.`
-                          : "No enabled downloader was found yet. Add SABnzbd, NZBGet, or a torrent client after setup."
+                          : "Connect a download client (qBittorrent, Transmission, SABnzbd, NZBGet). Skip and add one later in Settings → Downloaders."
                       }
-                      state={
-                        downloaderReady
-                          ? "ok"
-                          : downloaderStatus?.status === "unknown"
-                            ? "warning"
-                            : "pending"
-                      }
-                      stateLabel={downloaderReady ? "Connection OK" : "Needed after setup"}
+                      state={downloaderReady ? "ok" : "pending"}
+                      stateLabel={downloaderReady ? "Connection OK" : "Optional"}
                     />
+                    <PresetCardGrid presets={DOWNLOADER_PRESETS} />
+                  </section>
+                )}
+
+                {activeStep === "library" && (
+                  <section className="space-y-4">
+                    <ConnectionCard
+                      icon={<Database className="h-4 w-4" />}
+                      title="Library paths"
+                      detail="Where Questarr imports and hardlinks completed games. Defaults work for most setups — fine-tune later in Settings → Media management."
+                      state="pending"
+                      stateLabel="Optional"
+                    />
+                    <p className="text-xs leading-5" style={{ color: "var(--hf-fg-3)" }}>
+                      Library and quality-profile paths are configured from Settings after first
+                      login. Continue to finish.
+                    </p>
                   </section>
                 )}
 
