@@ -2,6 +2,7 @@ import React, { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import GameGrid from "@/components/GameGrid";
+import GameListTable from "@/components/GameListTable";
 import { type Game } from "@shared/schema";
 import { type GameStatus } from "@/components/StatusBadge";
 import { useHiddenMutation } from "@/hooks/use-hidden-mutation";
@@ -285,6 +286,12 @@ export default function LibraryPage() {
                 ? `No library games found for "${searchQuery}".`
                 : "Try adjusting your filters."
             }
+          />
+        ) : viewMode === "list" ? (
+          <GameListTable
+            games={displayedGames}
+            onStatusChange={(id, status) => statusMutation.mutate({ gameId: id, status })}
+            onToggleHidden={(id, hidden) => hiddenMutation.mutate({ gameId: id, hidden })}
           />
         ) : (
           <GameGrid
