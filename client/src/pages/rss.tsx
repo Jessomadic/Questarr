@@ -1,4 +1,5 @@
 import RssFeedList from "@/components/RssFeedList";
+import RssFeedsTable from "@/components/RssFeedsTable";
 import RssSettings from "@/components/RssSettings";
 
 export default function RssPage() {
@@ -27,7 +28,17 @@ export default function RssPage() {
         </div>
       </div>
 
-      <RssFeedList />
+      <RssFeedsTable />
+
+      <div>
+        <h2
+          className="hf-display mb-3"
+          style={{ fontSize: 15, fontWeight: 600, color: "var(--hf-fg)" }}
+        >
+          Recent items
+        </h2>
+        <RssFeedList />
+      </div>
     </div>
   );
 }

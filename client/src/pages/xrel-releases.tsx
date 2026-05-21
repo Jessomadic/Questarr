@@ -232,11 +232,34 @@ export default function XrelReleasesPage() {
     },
   });
 
-  const list = useMemo(() => {
+  const rawList = useMemo(() => {
     const data = releasesQuery.data;
     if (!data) return [];
     return "results" in data ? data.results : data.list;
   }, [releasesQuery.data]);
+
+  // Match-status tab (design page 10): All / Matched (IGDB) / Unmatched /
+  // Wishlist hits (matches a wanted library game).
+  const [matchTab, setMatchTab] = useState<"all" | "matched" | "unmatched" | "wishlist">("all");
+
+  const matchCounts = useMemo(() => {
+    let matched = 0;
+    let unmatched = 0;
+    let wishlist = 0;
+    for (const r of rawList) {
+      if (r.ext_info?.title) matched++;
+      else unmatched++;
+      if (r.libraryStatus === "wanted") wishlist++;
+    }
+    return { all: rawList.length, matched, unmatched, wishlist };
+  }, [rawList]);
+
+  const list = useMemo(() => {
+    if (matchTab === "matched") return rawList.filter((r) => r.ext_info?.title);
+    if (matchTab === "unmatched") return rawList.filter((r) => !r.ext_info?.title);
+    if (matchTab === "wishlist") return rawList.filter((r) => r.libraryStatus === "wanted");
+    return rawList;
+  }, [rawList, matchTab]);
 
   const pagination =
     releasesQuery.data && "pagination" in releasesQuery.data ? releasesQuery.data.pagination : null;
@@ -303,6 +326,43 @@ export default function XrelReleasesPage() {
             <RefreshCw className={`h-4 w-4 ${releasesQuery.isFetching ? "animate-spin" : ""}`} />
           </Button>
         </div>
+      </div>
+
+      {/* Match-status tabs */}
+      <div
+        className="mb-4 flex flex-wrap items-center gap-2"
+        role="tablist"
+        aria-label="xREL match status"
+      >
+        {(
+          [
+            ["all", "All"],
+            ["matched", "Matched"],
+            ["unmatched", "Unmatched"],
+            ["wishlist", "Wishlist hits"],
+          ] as Array<["all" | "matched" | "unmatched" | "wishlist", string]>
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={matchTab === id}
+            className={`hf-chip${matchTab === id ? " active" : ""}`}
+            onClick={() => setMatchTab(id)}
+            data-testid={`chip-xrel-${id}`}
+          >
+            {label}
+            <span
+              className="num"
+              style={{
+                color:
+                  id === "wishlist" && matchCounts.wishlist > 0 ? "var(--hf-accent)" : undefined,
+              }}
+            >
+              {matchCounts[id]}
+            </span>
+          </button>
+        ))}
       </div>
 
       <Card>
