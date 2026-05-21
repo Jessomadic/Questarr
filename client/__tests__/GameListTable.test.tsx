@@ -16,9 +16,9 @@ vi.mock("@/components/MonitorBtn", () => ({
   ),
 }));
 
-vi.mock("@/components/GameDetailsModal", () => ({
-  default: ({ open, game }: { open: boolean; game: { id: string } }) =>
-    open ? <div data-testid="details-modal" data-game={game.id} /> : null,
+const navigateSpy = vi.fn();
+vi.mock("wouter", () => ({
+  useLocation: () => ["/library", navigateSpy],
 }));
 
 vi.mock("@/components/GameDownloadDialog", () => ({
@@ -113,12 +113,10 @@ describe("GameListTable", () => {
     expect(within(rowB).getAllByText("—").length).toBeGreaterThanOrEqual(3);
   });
 
-  it("opens the details modal when a row is clicked", async () => {
+  it("navigates to the game details page when a row is clicked", () => {
     renderTable();
     fireEvent.click(screen.getByTestId("row-library-a"));
-    await waitFor(() => {
-      expect(screen.getByTestId("details-modal")).toHaveAttribute("data-game", "a");
-    });
+    expect(navigateSpy).toHaveBeenCalledWith("/game/a");
   });
 
   it("opens the download dialog from the row's grab button", async () => {
@@ -167,12 +165,10 @@ describe("GameListTable", () => {
     expect(onToggleSelected).toHaveBeenCalledWith("b", true);
   });
 
-  it("opens details from the More-actions 'View details' menu item", async () => {
+  it("navigates to the details page from the More-actions 'View details' item", () => {
     renderTable();
     fireEvent.click(screen.getAllByRole("menuitem", { name: "View details" })[0]);
-    await waitFor(() => {
-      expect(screen.getByTestId("details-modal")).toHaveAttribute("data-game", "a");
-    });
+    expect(navigateSpy).toHaveBeenCalledWith("/game/a");
   });
 
   it("cycles status from the 'Mark as' menu item using nextStatus", () => {
