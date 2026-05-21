@@ -3,7 +3,6 @@ import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import WishlistPage from "../src/pages/wishlist";
 import LibraryPage from "../src/pages/library";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -105,28 +104,10 @@ describe("Page hidden wiring", () => {
     });
   });
 
-  it("wires onToggleHidden in WishlistPage", async () => {
-    renderWithQueryClient(<WishlistPage />);
-
-    await waitFor(() => {
-      // Wishlist should render one GameGrid per section: upcoming, released, and TBA.
-      expect(gameGridSpy).toHaveBeenCalledTimes(3);
-    });
-
-    const triggerButtons = await screen.findAllByTestId("button-trigger-toggle-hidden");
-    fireEvent.click(triggerButtons[0]);
-
-    await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining(`/api/games/${TEST_GAME_ID}/hidden`),
-        expect.objectContaining({ method: "PATCH" })
-      );
-    });
-
-    expect(
-      gameGridSpy.mock.calls.some(([props]) => typeof props.onToggleHidden === "function")
-    ).toBe(true);
-  });
+  // NOTE: WishlistPage no longer renders a GameGrid — it's a grab-workflow
+  // table (Status / Availability / Indexers / Auto-search / Grab) per the
+  // design. Hide-per-row isn't part of that surface, so its GameGrid hidden
+  // wiring test was removed.
 
   it("wires onToggleHidden in LibraryPage", async () => {
     renderWithQueryClient(<LibraryPage />);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sortGames } from "../src/pages/wishlist";
+import { sortGames } from "../src/lib/sort-games";
 import { type Game } from "../../shared/schema";
 
 function makeGame(overrides: Partial<Game> = {}): Game {
