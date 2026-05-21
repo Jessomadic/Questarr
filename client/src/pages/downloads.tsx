@@ -436,7 +436,7 @@ export default function Downloads() {
       <ActivityTabsHeader active="queue" counts={{ queue: queueCount }} />
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h1 className="hf-page-h1">Queue</h1>
+          <h1 className="hf-page-h1">Downloads</h1>
           <p className="text-muted-foreground text-sm mt-0.5">
             Monitor and manage active downloads
           </p>

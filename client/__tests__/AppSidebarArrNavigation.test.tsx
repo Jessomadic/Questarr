@@ -91,17 +91,17 @@ describe("AppSidebar hi-fi navigation", () => {
 
     expect(screen.getByTestId("nav-dashboard")).toBeInTheDocument();
     expect(screen.getByTestId("nav-library")).toBeInTheDocument();
-    expect(screen.getByTestId("nav-queue")).toBeInTheDocument();
-    expect(screen.getByTestId("nav-wanted")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-downloads")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-wishlist")).toBeInTheDocument();
     expect(screen.getByTestId("nav-settings")).toBeInTheDocument();
     expect(screen.getByTestId("nav-system")).toBeInTheDocument();
 
     // Library + Wanted counts derived from games
     expect(screen.getByTestId("nav-library")).toHaveTextContent("1");
-    expect(screen.getByTestId("nav-wanted")).toHaveTextContent("1");
+    expect(screen.getByTestId("nav-wishlist")).toHaveTextContent("1");
 
     // Queue count derives from active downloads
-    expect(screen.getByTestId("nav-queue")).toHaveTextContent("1");
+    expect(screen.getByTestId("nav-downloads")).toHaveTextContent("1");
   });
 
   it("navigates to consolidated routes when nav items are clicked", () => {
@@ -113,7 +113,7 @@ describe("AppSidebar hi-fi navigation", () => {
     fireEvent.click(screen.getByTestId("nav-system"));
     expect(navigate).toHaveBeenCalledWith("/system/status");
 
-    fireEvent.click(screen.getByTestId("nav-queue"));
+    fireEvent.click(screen.getByTestId("nav-downloads"));
     expect(navigate).toHaveBeenCalledWith("/activity/queue");
   });
 
@@ -124,9 +124,9 @@ describe("AppSidebar hi-fi navigation", () => {
       ["nav-dashboard", "/"],
       ["nav-discover", "/discover"],
       ["nav-library", "/library"],
-      ["nav-queue", "/activity/queue"],
+      ["nav-downloads", "/activity/queue"],
       ["nav-calendar", "/calendar"],
-      ["nav-wanted", "/wanted"],
+      ["nav-wishlist", "/wanted"],
       ["nav-xrel-to", "/xrel"],
       ["nav-rss-feeds", "/rss"],
       ["nav-stats", "/stats"],
@@ -146,11 +146,11 @@ describe("AppSidebar hi-fi navigation", () => {
   });
 
   it.each([
-    ["/downloads", "nav-queue"],
-    ["/activity", "nav-queue"],
-    ["/activity/history", "nav-queue"],
-    ["/activity/blocklist", "nav-queue"],
-    ["/wishlist", "nav-wanted"],
+    ["/downloads", "nav-downloads"],
+    ["/activity", "nav-downloads"],
+    ["/activity/history", "nav-downloads"],
+    ["/activity/blocklist", "nav-downloads"],
+    ["/wishlist", "nav-wishlist"],
     ["/indexers", "nav-settings"],
     ["/downloaders", "nav-settings"],
     ["/settings/download-clients", "nav-settings"],

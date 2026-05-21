@@ -35,14 +35,14 @@ const navGroups: NavGroup[] = [
       { title: "Discover", url: "/discover", icon: Compass },
       { title: "Library", url: "/library", icon: LibraryIcon },
       {
-        title: "Queue",
+        title: "Downloads",
         url: "/activity/queue",
         icon: Download,
         legacyUrls: ["/downloads", "/activity", "/activity/history", "/activity/blocklist"],
       },
       { title: "Calendar", url: "/calendar", icon: Calendar },
       {
-        title: "Wanted",
+        title: "Wishlist",
         url: "/wanted",
         icon: Bookmark,
         legacyUrls: ["/wishlist"],
@@ -140,8 +140,8 @@ export default function AppSidebar({ activeItem = "/", onNavigate }: Readonly<Ap
 
   const badges: Record<string, { value: number; alert?: boolean } | undefined> = {
     Library: libraryCount > 0 ? { value: libraryCount } : undefined,
-    Wanted: wantedCount > 0 ? { value: wantedCount } : undefined,
-    Queue: activeDownloadsCount > 0 ? { value: activeDownloadsCount, alert: true } : undefined,
+    Wishlist: wantedCount > 0 ? { value: wantedCount } : undefined,
+    Downloads: activeDownloadsCount > 0 ? { value: activeDownloadsCount, alert: true } : undefined,
   };
 
   const isActive = (item: NavItem): boolean => {
