@@ -1118,6 +1118,48 @@
   margin-top: 4px;
 }
 
+/* settings segmented sub-nav (.set-sub from the design) */
+.hf-set-sub {
+  display: inline-flex;
+  gap: 2px;
+  background: var(--hf-bg-1);
+  padding: 4px;
+  border-radius: 6px;
+  border: 1px solid var(--hf-bd);
+  flex-wrap: wrap;
+}
+.hf-set-sub .item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 4px;
+  font:
+    500 12.5px/1 var(--font-sans),
+    sans-serif;
+  color: var(--hf-fg-3);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hf-set-sub .item:hover {
+  color: var(--hf-fg);
+}
+.hf-set-sub .item.active {
+  background: var(--hf-bg-2);
+  color: var(--hf-fg);
+  box-shadow: inset 0 0 0 1px var(--hf-bd);
+}
+.hf-set-sub .item .num {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--hf-fg-3);
+}
+.hf-set-sub .item.active .num {
+  color: var(--hf-accent);
+}
+
 /* utility */
 .hf-row {
   display: flex;

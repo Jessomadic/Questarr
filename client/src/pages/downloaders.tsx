@@ -37,6 +37,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { insertDownloaderSchema, type Downloader, type InsertDownloader } from "@shared/schema";
 import { useToast } from "@/hooks/use-toast";
 import { getDownloadTypeColor } from "@/lib/downloads-utils";
+import SettingsTabsHeader from "@/components/SettingsTabsHeader";
 
 const downloaderTypes = [
   { value: "transmission", label: "Transmission", protocol: "torrent" },
@@ -707,6 +708,7 @@ export default function DownloadersPage() {
 
   return (
     <div className="h-full overflow-auto p-6">
+      <SettingsTabsHeader active="downloaders" />
       <div className="flex justify-between items-center mb-6">
         <div>
           <h1 className="hf-page-h1">Downloaders</h1>

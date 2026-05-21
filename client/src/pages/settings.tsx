@@ -47,6 +47,7 @@ import PasswordSettings from "@/components/PasswordSettings";
 import type { Config, UserSettings, DownloadRules, ReleaseBlacklist } from "@shared/schema";
 import { downloadRulesSchema } from "@shared/schema";
 import { CANONICAL_PLATFORMS } from "@shared/title-utils";
+import SettingsTabsHeader from "@/components/SettingsTabsHeader";
 import { useState, useEffect, useRef, useMemo } from "react";
 
 interface CertInfo {
@@ -632,6 +633,7 @@ export default function SettingsPage() {
 
   return (
     <div className="h-full overflow-auto p-6">
+      <SettingsTabsHeader active="general" />
       <div className="mb-6">
         <h1 className="hf-page-h1">Settings</h1>
         <p className="text-muted-foreground text-sm mt-0.5">

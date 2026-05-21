@@ -37,6 +37,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { insertIndexerSchema, type Indexer, type InsertIndexer } from "@shared/schema";
 import { useToast } from "@/hooks/use-toast";
 import { MultiSelect, type MultiSelectOption } from "@/components/ui/multi-select";
+import SettingsTabsHeader from "@/components/SettingsTabsHeader";
 
 function PriorityControl({
   id,
@@ -753,6 +754,7 @@ export default function IndexersPage() {
 
   return (
     <div className="h-full overflow-auto p-6">
+      <SettingsTabsHeader active="indexers" />
       <div className="flex justify-between items-center mb-6">
         <div>
           <h1 className="hf-page-h1">Indexers</h1>
