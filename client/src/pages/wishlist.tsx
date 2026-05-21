@@ -8,12 +8,12 @@ import LazyModalFallback from "@/components/LazyModalFallback";
 
 const GameDownloadDialog = lazy(() => import("@/components/GameDownloadDialog"));
 
-type WishlistBucket = "all" | "available" | "soon" | "unreleased" | "searching";
+export type WishlistBucket = "all" | "available" | "soon" | "unreleased" | "searching";
 
-const SOON_WINDOW_DAYS = 60;
+export const SOON_WINDOW_DAYS = 60;
 
 /** Categorize a wanted game into exactly one workflow bucket. */
-function bucketFor(game: Game): Exclude<WishlistBucket, "all"> {
+export function bucketFor(game: Game): Exclude<WishlistBucket, "all"> {
   if (game.searchResultsAvailable) return "available";
   if (game.releaseDate) {
     const t = new Date(game.releaseDate).getTime();
@@ -25,7 +25,7 @@ function bucketFor(game: Game): Exclude<WishlistBucket, "all"> {
   return "searching";
 }
 
-function relativeRelease(iso: string | null | undefined): { rel: string; date: string } {
+export function relativeRelease(iso: string | null | undefined): { rel: string; date: string } {
   if (!iso) return { rel: "TBA", date: "—" };
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return { rel: "TBA", date: "—" };
