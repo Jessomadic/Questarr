@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { Pause, ExternalLink, ArrowRight, RefreshCw, MoreHorizontal } from "lucide-react";
 import type { DownloadStatus, Game, Notification } from "@shared/schema";
 import CoverBackdrop from "@/components/CoverBackdrop";
@@ -114,6 +115,7 @@ interface DashboardOverviewProps {
 }
 
 export default function DashboardOverview({ games }: Readonly<DashboardOverviewProps>) {
+  const [, navigate] = useLocation();
   const { data: downloadsData } = useQuery<{ downloads: DownloadStatus[] }>({
     queryKey: ["/api/downloads"],
     refetchInterval: 5000,
@@ -405,7 +407,12 @@ export default function DashboardOverview({ games }: Readonly<DashboardOverviewP
                 · {comingSoon.length} wishlist {comingSoon.length === 1 ? "release" : "releases"}
               </span>
               <span className="hf-spacer" />
-              <button type="button" className="hf-btn sm ghost" aria-label="Open calendar">
+              <button
+                type="button"
+                className="hf-btn sm ghost"
+                aria-label="Open calendar"
+                onClick={() => navigate("/calendar")}
+              >
                 View calendar
                 <ArrowRight size={12} />
               </button>
@@ -417,7 +424,14 @@ export default function DashboardOverview({ games }: Readonly<DashboardOverviewP
             ) : (
               <div className="flex gap-2.5 overflow-x-auto pb-1">
                 {comingSoon.map((g) => (
-                  <div key={g.id} style={{ width: 76, flexShrink: 0 }}>
+                  <button
+                    key={g.id}
+                    type="button"
+                    className="cursor-pointer bg-transparent border-0 p-0 text-left"
+                    style={{ width: 76, flexShrink: 0 }}
+                    onClick={() => navigate(`/game/${g.id}`)}
+                    aria-label={`Open ${g.title}`}
+                  >
                     <CoverArt game={g} width={76} height={102} rounded={4} />
                     <div
                       className="hf-mono hf-fg3"
@@ -433,7 +447,7 @@ export default function DashboardOverview({ games }: Readonly<DashboardOverviewP
                     >
                       {g.title}
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
@@ -535,7 +549,12 @@ export default function DashboardOverview({ games }: Readonly<DashboardOverviewP
                 · {recentlyAdded.length} {recentlyAdded.length === 1 ? "title" : "titles"}
               </span>
               <span className="hf-spacer" />
-              <button type="button" className="hf-btn sm ghost" aria-label="Open library">
+              <button
+                type="button"
+                className="hf-btn sm ghost"
+                aria-label="Open library"
+                onClick={() => navigate("/library")}
+              >
                 Library
                 <ArrowRight size={12} />
               </button>
@@ -550,7 +569,15 @@ export default function DashboardOverview({ games }: Readonly<DashboardOverviewP
                 </div>
               ) : (
                 recentlyAdded.map((g) => (
-                  <CoverArt key={g.id} game={g} width={60} height={80} rounded={4} />
+                  <button
+                    key={g.id}
+                    type="button"
+                    className="flex-shrink-0 cursor-pointer bg-transparent border-0 p-0"
+                    onClick={() => navigate(`/game/${g.id}`)}
+                    aria-label={`Open ${g.title}`}
+                  >
+                    <CoverArt game={g} width={60} height={80} rounded={4} />
+                  </button>
                 ))
               )}
             </div>

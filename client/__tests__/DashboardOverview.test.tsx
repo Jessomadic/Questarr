@@ -2,9 +2,14 @@
 import React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi, beforeEach } from "vitest";
 import DashboardOverview from "../src/components/DashboardOverview";
 import type { DownloadStatus, Game } from "@shared/schema";
+
+const navigateSpy = vi.fn();
+vi.mock("wouter", () => ({
+  useLocation: () => ["/", navigateSpy],
+}));
 
 interface StorageInfo {
   downloaderId: string;
@@ -433,5 +438,38 @@ describe("DashboardOverview cover art", () => {
     const images = document.querySelectorAll('img[src="https://example.com/cover.jpg"]');
     // Image appears in the hero and the queue row.
     expect(images.length).toBeGreaterThan(0);
+  });
+});
+
+describe("DashboardOverview navigation", () => {
+  beforeEach(() => navigateSpy.mockClear());
+
+  it("navigates to the library when the Library button is clicked", () => {
+    renderDashboard({ games: [baseGame({ id: "1", title: "A", status: "owned" })] });
+    fireEvent.click(screen.getByRole("button", { name: "Open library" }));
+    expect(navigateSpy).toHaveBeenCalledWith("/library");
+  });
+
+  it("navigates to a game's details page when its recently-added cover is clicked", () => {
+    renderDashboard({
+      games: [baseGame({ id: "recent-1", title: "Recent Game", status: "owned" })],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Open Recent Game" }));
+    expect(navigateSpy).toHaveBeenCalledWith("/game/recent-1");
+  });
+
+  it("navigates to the calendar from the Coming soon section", () => {
+    renderDashboard({
+      games: [
+        baseGame({
+          id: "soon-1",
+          title: "Soon Game",
+          status: "wanted",
+          releaseDate: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+        }),
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Open calendar" }));
+    expect(navigateSpy).toHaveBeenCalledWith("/calendar");
   });
 });
