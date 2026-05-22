@@ -151,7 +151,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (needsSetup && location !== "/setup") {
       setLocation("/setup");
-    } else if (!needsSetup && !user && location !== "/login" && location !== "/setup") {
+    } else if (
+      !needsSetup &&
+      !user &&
+      meData == null &&
+      location !== "/login" &&
+      location !== "/setup"
+    ) {
       setLocation("/login");
     } else if (user && (location === "/login" || location === "/setup")) {
       setLocation("/");
