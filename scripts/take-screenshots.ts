@@ -664,113 +664,130 @@ function seedDatabase() {
 
 // ─── Mock data for API calls that need external services ─────────────────────
 
+// Games in formatGameData() output format (matches what /api/igdb/* endpoints return)
+const makeDiscoverGame = (
+  igdbId: number,
+  title: string,
+  coverId: string,
+  releaseDate: string,
+  rating: number,
+  genres: string[],
+  summary: string
+) => ({
+  id: `igdb-${igdbId}`,
+  igdbId,
+  title,
+  summary,
+  coverUrl: `https://images.igdb.com/igdb/image/upload/t_cover_big/${coverId}.jpg`,
+  releaseDate,
+  rating: Math.round(rating) / 10,
+  platforms: ["PC"],
+  genres,
+  publishers: [],
+  developers: [],
+  screenshots: [],
+  igdbWebsites: [],
+  aggregatedRating: undefined,
+  status: null,
+  isReleased: true,
+  releaseYear: parseInt(releaseDate.slice(0, 4)),
+  earlyAccess: false,
+});
+
 const MOCK_DISCOVER_GAMES = [
-  {
-    id: 1877,
-    title: "Cyberpunk 2077",
-    cover: { url: `//images.igdb.com/igdb/image/upload/t_cover_big/${IGDB_COVERS.cyberpunk}.jpg` },
-    rating: 82,
-    release_dates: [{ human: "Dec 10, 2020" }],
-    genres: [{ name: "RPG" }],
-    platforms: [{ name: "PC" }],
-    summary: "Open-world action RPG set in Night City.",
-  },
-  {
-    id: 119171,
-    title: "Elden Ring",
-    cover: { url: `//images.igdb.com/igdb/image/upload/t_cover_big/${IGDB_COVERS.eldenring}.jpg` },
-    rating: 95,
-    release_dates: [{ human: "Feb 25, 2022" }],
-    genres: [{ name: "RPG" }],
-    platforms: [{ name: "PC" }],
-    summary: "Action RPG from FromSoftware.",
-  },
-  {
-    id: 25076,
-    title: "Red Dead Redemption 2",
-    cover: { url: `//images.igdb.com/igdb/image/upload/t_cover_big/${IGDB_COVERS.rdr2}.jpg` },
-    rating: 97,
-    release_dates: [{ human: "Oct 26, 2018" }],
-    genres: [{ name: "Adventure" }],
-    platforms: [{ name: "PC" }],
-    summary: "Epic tale of life in America's unforgiving heartland.",
-  },
-  {
-    id: 134597,
-    title: "Baldur's Gate 3",
-    cover: {
-      url: `//images.igdb.com/igdb/image/upload/t_cover_big/${IGDB_COVERS.baldursgate3}.jpg`,
-    },
-    rating: 98,
-    release_dates: [{ human: "Aug 03, 2023" }],
-    genres: [{ name: "RPG" }],
-    platforms: [{ name: "PC" }],
-    summary: "An epic RPG set in the Forgotten Realms.",
-  },
-  {
-    id: 3498,
-    title: "Grand Theft Auto V",
-    cover: { url: `//images.igdb.com/igdb/image/upload/t_cover_big/${IGDB_COVERS.gta5}.jpg` },
-    rating: 97,
-    release_dates: [{ human: "Sep 17, 2013" }],
-    genres: [{ name: "Action" }],
-    platforms: [{ name: "PC" }],
-    summary: "Open-world action in Los Santos.",
-  },
-  {
-    id: 103217,
-    title: "God of War",
-    cover: { url: `//images.igdb.com/igdb/image/upload/t_cover_big/${IGDB_COVERS.godofwar}.jpg` },
-    rating: 98,
-    release_dates: [{ human: "Jan 14, 2022" }],
-    genres: [{ name: "Action" }],
-    platforms: [{ name: "PC" }],
-    summary: "Kratos ventures into the Norse realms.",
-  },
-  {
-    id: 6311,
-    title: "Hades",
-    cover: { url: `//images.igdb.com/igdb/image/upload/t_cover_big/${IGDB_COVERS.hades}.jpg` },
-    rating: 93,
-    release_dates: [{ human: "Sep 17, 2020" }],
-    genres: [{ name: "Roguelike" }],
-    platforms: [{ name: "PC" }],
-    summary: "Defy the god of the dead in this roguelike.",
-  },
-  {
-    id: 148620,
-    title: "Starfield",
-    cover: { url: `//images.igdb.com/igdb/image/upload/t_cover_big/${IGDB_COVERS.starfield}.jpg` },
-    rating: 78,
-    release_dates: [{ human: "Sep 06, 2023" }],
-    genres: [{ name: "RPG" }],
-    platforms: [{ name: "PC" }],
-    summary: "Space exploration RPG from Bethesda.",
-  },
+  makeDiscoverGame(
+    1877,
+    "Cyberpunk 2077",
+    IGDB_COVERS.cyberpunk,
+    "2020-12-10",
+    82,
+    ["RPG", "Action"],
+    "Open-world action RPG set in Night City."
+  ),
+  makeDiscoverGame(
+    119171,
+    "Elden Ring",
+    IGDB_COVERS.eldenring,
+    "2022-02-25",
+    95,
+    ["RPG", "Action"],
+    "Action RPG from FromSoftware."
+  ),
+  makeDiscoverGame(
+    25076,
+    "Red Dead Redemption 2",
+    IGDB_COVERS.rdr2,
+    "2018-10-26",
+    97,
+    ["Adventure", "Action"],
+    "Epic tale of life in America's unforgiving heartland."
+  ),
+  makeDiscoverGame(
+    134597,
+    "Baldur's Gate 3",
+    IGDB_COVERS.baldursgate3,
+    "2023-08-03",
+    98,
+    ["RPG", "Strategy"],
+    "An epic RPG set in the Forgotten Realms."
+  ),
+  makeDiscoverGame(
+    3498,
+    "Grand Theft Auto V",
+    IGDB_COVERS.gta5,
+    "2013-09-17",
+    97,
+    ["Action", "Adventure"],
+    "Open-world action in Los Santos."
+  ),
+  makeDiscoverGame(
+    103217,
+    "God of War",
+    IGDB_COVERS.godofwar,
+    "2022-01-14",
+    98,
+    ["Action", "Adventure"],
+    "Kratos ventures into the Norse realms."
+  ),
+  makeDiscoverGame(
+    6311,
+    "Hades",
+    IGDB_COVERS.hades,
+    "2020-09-17",
+    93,
+    ["Action", "Roguelike"],
+    "Defy the god of the dead in this roguelike."
+  ),
+  makeDiscoverGame(
+    148620,
+    "Starfield",
+    IGDB_COVERS.starfield,
+    "2023-09-06",
+    78,
+    ["RPG", "Adventure"],
+    "Space exploration RPG from Bethesda."
+  ),
 ];
 
 const MOCK_IGDB_SEARCH = [
-  {
-    id: 3498,
-    title: "Grand Theft Auto V",
-    cover: { url: `//images.igdb.com/igdb/image/upload/t_cover_big/${IGDB_COVERS.gta5}.jpg` },
-    rating: 97,
-    release_dates: [{ human: "Sep 17, 2013", date: 1379376000 }],
-    genres: [{ name: "Shooter" }, { name: "Racing" }, { name: "Adventure" }],
-    platforms: [{ name: "PC (Microsoft Windows)" }, { name: "PlayStation 4" }],
-    summary:
-      "Grand Theft Auto V is a vast open world game set in Los Santos, a sprawling sun-soaked megalopolis.",
-  },
-  {
-    id: 1020,
-    title: "Grand Theft Auto: San Andreas",
-    cover: { url: `//images.igdb.com/igdb/image/upload/t_cover_big/co3wu5.jpg` },
-    rating: 95,
-    release_dates: [{ human: "Oct 26, 2004", date: 1098748800 }],
-    genres: [{ name: "Shooter" }, { name: "Adventure" }],
-    platforms: [{ name: "PC (Microsoft Windows)" }],
-    summary: "San Andreas follows Carl Johnson as he returns to his hometown.",
-  },
+  makeDiscoverGame(
+    3498,
+    "Grand Theft Auto V",
+    IGDB_COVERS.gta5,
+    "2013-09-17",
+    97,
+    ["Action", "Adventure", "Shooter"],
+    "Grand Theft Auto V is a vast open world game set in Los Santos."
+  ),
+  makeDiscoverGame(
+    1020,
+    "Grand Theft Auto: San Andreas",
+    "co3wu5",
+    "2004-10-26",
+    95,
+    ["Action", "Adventure"],
+    "San Andreas follows Carl Johnson as he returns to his hometown."
+  ),
 ];
 
 const MOCK_DOWNLOADS = [
@@ -1069,9 +1086,48 @@ async function takeScreenshots() {
         route.fulfill({ json: { hasUsers: true, igdb: { configured: true } }, status: 200 });
       });
 
-      // Mock IGDB popular games for discover page
+      // Mock all IGDB endpoints for discover page (server calls fail in sandbox with dummy creds)
       await page.route("**/api/igdb/popular**", (route) => {
         route.fulfill({ json: MOCK_DISCOVER_GAMES, status: 200 });
+      });
+      await page.route("**/api/igdb/recent**", (route) => {
+        route.fulfill({ json: MOCK_DISCOVER_GAMES.slice(0, 5), status: 200 });
+      });
+      await page.route("**/api/igdb/upcoming**", (route) => {
+        route.fulfill({ json: MOCK_DISCOVER_GAMES.slice(3), status: 200 });
+      });
+      await page.route("**/api/igdb/genre/**", (route) => {
+        route.fulfill({ json: MOCK_DISCOVER_GAMES.slice(0, 6), status: 200 });
+      });
+      await page.route("**/api/igdb/platform/**", (route) => {
+        route.fulfill({ json: MOCK_DISCOVER_GAMES.slice(2), status: 200 });
+      });
+      await page.route("**/api/igdb/genres**", (route) => {
+        route.fulfill({
+          json: [
+            { id: 12, name: "RPG" },
+            { id: 31, name: "Adventure" },
+            { id: 5, name: "Shooter" },
+            { id: 14, name: "Sport" },
+            { id: 15, name: "Strategy" },
+            { id: 4, name: "Fighting" },
+            { id: 10, name: "Racing" },
+            { id: 9, name: "Puzzle" },
+            { id: 13, name: "Simulation" },
+          ],
+          status: 200,
+        });
+      });
+      await page.route("**/api/igdb/platforms**", (route) => {
+        route.fulfill({
+          json: [
+            { id: 6, name: "PC" },
+            { id: 48, name: "PlayStation 4" },
+            { id: 167, name: "PlayStation 5" },
+            { id: 169, name: "Xbox Series X|S" },
+          ],
+          status: 200,
+        });
       });
 
       // Mock IGDB search for add-game dialog
@@ -1139,6 +1195,40 @@ async function takeScreenshots() {
             total_count: MOCK_XREL_RELEASES.length,
           },
           status: 200,
+        });
+      });
+
+      // Mock /api/config — Header.tsx checks this for IGDB configured state
+      await page.route("**/api/config**", (route) => {
+        route.fulfill({
+          json: {
+            igdb: { configured: true, source: "database" },
+            xrel: { apiBase: "https://api.xrel.to/v2" },
+          },
+          status: 200,
+        });
+      });
+
+      // Intercept IGDB CDN image requests — CDN returns 403 in cloud sandbox
+      await page.route("**images.igdb.com**", (route) => {
+        // Serve a dark placeholder SVG that matches the app's dark theme
+        const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" width="264" height="374" viewBox="0 0 264 374">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#1e2a3a"/>
+      <stop offset="100%" style="stop-color:#111827"/>
+    </linearGradient>
+  </defs>
+  <rect width="264" height="374" fill="url(#bg)"/>
+  <rect x="52" y="80" width="160" height="160" rx="8" fill="#1f3044" opacity="0.8"/>
+  <polygon points="132,120 172,160 132,200 92,160" fill="#2d4a6e" opacity="0.9"/>
+  <polygon points="112,145 152,165 112,185" fill="#4a7fa5"/>
+  <text x="132" y="300" text-anchor="middle" fill="#4b5563" font-family="system-ui,sans-serif" font-size="11" font-weight="500">Game Cover</text>
+</svg>`;
+        route.fulfill({
+          status: 200,
+          contentType: "image/svg+xml",
+          body: Buffer.from(svgContent, "utf-8"),
         });
       });
 
@@ -1243,7 +1333,13 @@ async function takeScreenshots() {
     await screenshot("library.png");
 
     // ── 3. Discover ─────────────────────────────────────────────────────────
-    await navigate("/discover");
+    // Use sidebar client-side navigation (page.goto causes blank for this page)
+    await page.locator('[data-testid="nav-discover"]').click();
+    await page.waitForURL(`${BASE_URL}/discover`, { timeout: 5000 }).catch(() => null);
+    // Wait for at least one carousel section to appear
+    await page
+      .waitForSelector('[data-testid^="carousel-section-"]', { state: "attached", timeout: 8000 })
+      .catch(() => null);
     await sleep(1500);
     await screenshot("discover.png");
 
@@ -1321,16 +1417,24 @@ async function takeScreenshots() {
     }
 
     // ── 14. Add game modal ──────────────────────────────────────────────────
-    await navigate("/library");
+    // Use sidebar click for client-side navigation (avoids full-reload blank issue)
+    await page.locator('[data-testid="nav-library"]').click();
+    await page.waitForURL(`${BASE_URL}/library`, { timeout: 5000 }).catch(() => null);
     await sleep(500);
-    const addGameBtn = page.getByRole("button", { name: /add game/i }).first();
+    // Use data-testid from Header.tsx (button is always present when logged in)
+    const addGameBtn = page.locator('[data-testid="button-add-game"]');
     if (await addGameBtn.isVisible()) {
       await addGameBtn.click();
-      await sleep(1000);
-      const searchInput = page.locator('input[placeholder*="earch"]').first();
+      // Wait for the search input inside AddGameModal
+      const searchInput = page.locator('[data-testid="input-game-search"]');
+      await searchInput.waitFor({ state: "visible", timeout: 3000 }).catch(() => null);
       if (await searchInput.isVisible()) {
         await searchInput.fill("grand theft auto");
-        await sleep(2000);
+        // Wait for search results to appear
+        await page
+          .waitForSelector('[data-testid^="search-result-"]', { state: "visible", timeout: 5000 })
+          .catch(() => null);
+        await sleep(500);
         await screenshot("add_game.png");
       }
       await page.keyboard.press("Escape");
