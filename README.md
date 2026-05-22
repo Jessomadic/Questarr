@@ -45,11 +45,11 @@
 
 Your central hub for recent activity, collection overview and downloading available games.
 
-<a href="images/Screenshots/dashboard.png?v=2"><img src="images/Screenshots/dashboard.png?v=2" /></a>
+<a href="images/Screenshots/dashboard.png"><img src="images/Screenshots/dashboard.png" /></a>
 
 <p float="left">
-  <a href="images/Screenshots/game_details.png?v=2"><img src="images/Screenshots/game_details.png?v=2" width="49%" /></a>
-  <a href="images/Screenshots/download_modal.png?v=2"><img src="images/Screenshots/download_modal.png?v=2" width="49%" /></a>
+  <a href="images/Screenshots/game_details.png"><img src="images/Screenshots/game_details.png" width="49%" /></a>
+  <a href="images/Screenshots/download_modal.png"><img src="images/Screenshots/download_modal.png" width="49%" /></a>
 </p>
 
 ### Discover Games
@@ -57,8 +57,8 @@ Your central hub for recent activity, collection overview and downloading availa
 Browse and find new games to add to your collection.
 
 <p float="left">
-  <a href="images/Screenshots/discover.png?v=2"><img src="images/Screenshots/discover.png?v=2" width="49%" /></a>
-  <a href="images/Screenshots/xrelto.png?v=2"><img src="images/Screenshots/xrelto.png?v=2" width="49%" /></a>
+  <a href="images/Screenshots/discover.png"><img src="images/Screenshots/discover.png" width="49%" /></a>
+  <a href="images/Screenshots/xrelto.png"><img src="images/Screenshots/xrelto.png" width="49%" /></a>
 </p>
 
 ### Library & Wishlist
@@ -66,34 +66,34 @@ Browse and find new games to add to your collection.
 Manage your wanted and owned games.
 
 <p float="left">
-  <a href="images/Screenshots/library.png?v=2"><img src="images/Screenshots/library.png?v=2" width="49%" /></a>
-  <a href="images/Screenshots/wishlist.png?v=2"><img src="images/Screenshots/wishlist.png?v=2" width="49%" /></a>
+  <a href="images/Screenshots/library.png"><img src="images/Screenshots/library.png" width="49%" /></a>
+  <a href="images/Screenshots/wishlist.png"><img src="images/Screenshots/wishlist.png" width="49%" /></a>
 </p>
 
 ### Calendar
 
 Keep track of upcoming releases.
-<a href="images/Screenshots/calendar.png?v=2"><img src="images/Screenshots/calendar.png?v=2" /></a>
+<a href="images/Screenshots/calendar.png"><img src="images/Screenshots/calendar.png" /></a>
 
 ### Downloads Queue
 
 Monitor your downloaders' active downloads and history.
 
-<a href="images/Screenshots/downloads.png?v=2"><img src="images/Screenshots/downloads.png?v=2" /></a>
+<a href="images/Screenshots/downloads.png"><img src="images/Screenshots/downloads.png" /></a>
 
 ### Statistics
 
 Check out your library statistics.
 
-<a href="images/Screenshots/stats.png?v=2"><img src="images/Screenshots/stats.png?v=2" /></a>
+<a href="images/Screenshots/stats.png"><img src="images/Screenshots/stats.png" /></a>
 
 ### RSS & xRel.to feeds
 
 Custom RSS feeds and xRel.to flux matched to IGDB games directly into the app
 
 <p float="left">
-  <a href="images/Screenshots/rss.png?v=2"><img src="images/Screenshots/rss.png?v=2" width="49%" /></a>
-  <a href="images/Screenshots/xrelto.png?v=2"><img src="images/Screenshots/xrelto.png?v=2" width="49%" /></a>
+  <a href="images/Screenshots/rss.png"><img src="images/Screenshots/rss.png" width="49%" /></a>
+  <a href="images/Screenshots/xrelto.png"><img src="images/Screenshots/xrelto.png" width="49%" /></a>
 </p>
 
 ### Settings
@@ -101,11 +101,11 @@ Custom RSS feeds and xRel.to flux matched to IGDB games directly into the app
 Configure indexers, downloaders, and application preferences.
 
 <p float="left">
-  <a href="images/Screenshots/indexers.png?v=2"><img src="images/Screenshots/indexers.png?v=2" width="49%" /></a>
-  <a href="images/Screenshots/downloaders.png?v=2"><img src="images/Screenshots/downloaders.png?v=2" width="49%" /></a>
+  <a href="images/Screenshots/indexers.png"><img src="images/Screenshots/indexers.png" width="49%" /></a>
+  <a href="images/Screenshots/downloaders.png"><img src="images/Screenshots/downloaders.png" width="49%" /></a>
 </p>
 
-<a href="images/Screenshots/settings.png?v=2"><img src="images/Screenshots/settings.png?v=2" /></a>
+<a href="images/Screenshots/settings.png"><img src="images/Screenshots/settings.png" /></a>
 
 </details>
 
