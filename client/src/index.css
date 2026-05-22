@@ -806,6 +806,12 @@
   border-collapse: separate;
   border-spacing: 0;
 }
+
+/* Scales the Indexers/Downloaders settings bodies up ~30% — these dense tables
+   read too small at the base design size. Portaled dialogs are unaffected. */
+.hf-settings-scale {
+  zoom: 1.3;
+}
 .hf-tbl th {
   font-family: var(--font-mono);
   font-size: 9.5px;

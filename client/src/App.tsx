@@ -18,6 +18,7 @@ const DownloadsPage = lazy(() => import("@/pages/downloads"));
 const IndexersPage = lazy(() => import("@/pages/indexers"));
 const DownloadersPage = lazy(() => import("@/pages/downloaders"));
 const SettingsPage = lazy(() => import("@/pages/settings"));
+const SettingsProfilesPage = lazy(() => import("@/pages/settings-profiles"));
 const ArrPlaceholderPage = lazy(() => import("@/pages/arr-placeholder"));
 const NotFound = lazy(() => import("@/pages/not-found"));
 const LibraryPage = lazy(() => import("@/pages/library"));
@@ -51,7 +52,7 @@ function Router() {
         <Route path="/downloads" component={DownloadsPage} />
         <Route path="/indexers" component={IndexersPage} />
         <Route path="/downloaders" component={DownloadersPage} />
-        <Route path="/settings/profiles" component={ArrPlaceholderPage} />
+        <Route path="/settings/profiles" component={SettingsProfilesPage} />
         <Route path="/settings/media-management" component={ArrPlaceholderPage} />
         <Route path="/settings/indexers" component={IndexersPage} />
         <Route path="/settings/download-clients" component={DownloadersPage} />

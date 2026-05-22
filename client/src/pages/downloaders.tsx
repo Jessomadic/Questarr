@@ -735,7 +735,7 @@ export default function DownloadersPage() {
       </div>
 
       {sortedActiveDownloaders.length > 0 ? (
-        <div className="space-y-4">
+        <div className="space-y-4 hf-settings-scale">
           <div className="hf-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="hf-tbl" data-testid="table-downloaders">

@@ -648,8 +648,16 @@ export default function IndexersPage() {
     },
   });
 
+  // When editing, the API key is never sent to the client (redacted server-side),
+  // so a blank field means "keep the existing key". Relax client validation for the
+  // key here and enforce "required" only when adding (handled in onSubmit).
+  const formSchema = useMemo(
+    () => asZodType<InsertIndexer>(insertIndexerSchema.partial({ apiKey: true })),
+    []
+  );
+
   const form = useForm<InsertIndexer>({
-    resolver: zodResolver(asZodType<InsertIndexer>(insertIndexerSchema)),
+    resolver: zodResolver(formSchema),
     defaultValues: {
       name: "",
       url: "",
@@ -663,10 +671,18 @@ export default function IndexersPage() {
   });
 
   const onSubmit = (data: InsertIndexer) => {
+    const apiKey = data.apiKey?.trim() ?? "";
     if (editingIndexer) {
-      updateMutation.mutate({ id: editingIndexer.id, data });
+      // Blank key on edit → keep the existing one by omitting it from the patch.
+      const { apiKey: _omitted, ...rest } = data;
+      const payload: Partial<InsertIndexer> = apiKey ? { ...rest, apiKey } : rest;
+      updateMutation.mutate({ id: editingIndexer.id, data: payload });
     } else {
-      addMutation.mutate(data);
+      if (!apiKey) {
+        form.setError("apiKey", { type: "manual", message: "API key is required" });
+        return;
+      }
+      addMutation.mutate({ ...data, apiKey });
     }
   };
 
@@ -790,7 +806,7 @@ export default function IndexersPage() {
       </div>
 
       {sortedIndexers.length > 0 ? (
-        <div className="space-y-4">
+        <div className="space-y-4 hf-settings-scale">
           <div className="hf-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="hf-tbl" data-testid="table-indexers">
@@ -945,16 +961,26 @@ export default function IndexersPage() {
                 name="apiKey"
                 render={({ field }) => (
                   <FormItem>
-                    <RequiredFormLabel required>API Key</RequiredFormLabel>
+                    <RequiredFormLabel required={!editingIndexer}>API Key</RequiredFormLabel>
                     <FormControl>
                       <Input
                         type="password"
-                        placeholder="Enter API key"
-                        required
+                        placeholder={
+                          editingIndexer ? "Leave blank to keep current key" : "Enter API key"
+                        }
+                        required={!editingIndexer}
+                        autoComplete="off"
                         {...field}
+                        value={field.value ?? ""}
                         data-testid="input-indexer-apikey"
                       />
                     </FormControl>
+                    {editingIndexer && (
+                      <FormDescription>
+                        Stored key is hidden. Leave this blank to keep it, or enter a new key to
+                        replace it.
+                      </FormDescription>
+                    )}
                     <FormMessage />
                   </FormItem>
                 )}
@@ -1032,7 +1058,13 @@ export default function IndexersPage() {
                     }
 
                     const formData = form.getValues();
-                    testConnectionMutation.mutate({ formData });
+                    // When editing without re-entering the key, test the saved
+                    // indexer by id (the form has no key to send).
+                    if (editingIndexer && !formData.apiKey?.trim()) {
+                      testConnectionMutation.mutate({ id: editingIndexer.id });
+                    } else {
+                      testConnectionMutation.mutate({ formData });
+                    }
                   }}
                   disabled={testingIndexerId !== null}
                   data-testid="button-test-connection-dialog"

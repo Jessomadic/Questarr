@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Pause, ExternalLink, ArrowRight, RefreshCw, MoreHorizontal } from "lucide-react";
 import type { DownloadStatus, Game, Notification } from "@shared/schema";
@@ -116,6 +116,8 @@ interface DashboardOverviewProps {
 
 export default function DashboardOverview({ games }: Readonly<DashboardOverviewProps>) {
   const [, navigate] = useLocation();
+  const queryClient = useQueryClient();
+
   const { data: downloadsData } = useQuery<{ downloads: DownloadStatus[] }>({
     queryKey: ["/api/downloads"],
     refetchInterval: 5000,
@@ -280,7 +282,12 @@ export default function DashboardOverview({ games }: Readonly<DashboardOverviewP
             )}
             <span className="hf-spacer" />
             {queueRows.length > 0 && (
-              <button type="button" className="hf-btn sm ghost" aria-label="Refresh queue">
+              <button
+                type="button"
+                className="hf-btn sm ghost"
+                aria-label="Refresh queue"
+                onClick={() => queryClient.invalidateQueries({ queryKey: ["/api/downloads"] })}
+              >
                 <RefreshCw size={12} />
               </button>
             )}
@@ -325,13 +332,30 @@ export default function DashboardOverview({ games }: Readonly<DashboardOverviewP
                     return (
                       <tr key={row.id}>
                         <td>
-                          <CoverArt
-                            game={matched}
-                            width={36}
-                            height={48}
-                            title={matched?.title ?? row.name ?? ""}
-                            rounded={4}
-                          />
+                          {matched ? (
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/game/${matched.id}`)}
+                              aria-label={`Open ${matched.title}`}
+                              className="cursor-pointer rounded-[4px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hf-accent)]"
+                            >
+                              <CoverArt
+                                game={matched}
+                                width={36}
+                                height={48}
+                                title={matched.title}
+                                rounded={4}
+                              />
+                            </button>
+                          ) : (
+                            <CoverArt
+                              game={matched}
+                              width={36}
+                              height={48}
+                              title={row.name ?? ""}
+                              rounded={4}
+                            />
+                          )}
                         </td>
                         <td>
                           <div className="font-medium truncate" style={{ maxWidth: 320 }}>
@@ -461,7 +485,12 @@ export default function DashboardOverview({ games }: Readonly<DashboardOverviewP
             <div className="hf-card-h">
               <h3>System activity</h3>
               <span className="hf-spacer" />
-              <button type="button" className="hf-btn sm ghost" aria-label="View all events">
+              <button
+                type="button"
+                className="hf-btn sm ghost"
+                aria-label="View all events"
+                onClick={() => navigate("/activity/history")}
+              >
                 All events
                 <ArrowRight size={12} />
               </button>
