@@ -25,6 +25,7 @@ vi.mock("lucide-react", () => ({
   X: () => <div data-testid="icon-x" />,
   Tag: () => <div data-testid="icon-tag" />,
   Monitor: () => <div data-testid="icon-monitor" />,
+  Bookmark: () => <div data-testid="icon-bookmark" />,
   SlidersHorizontal: () => <div data-testid="icon-sliders-horizontal" />,
   RefreshCw: () => <div data-testid="icon-refresh-cw" />,
   HardDrive: () => <div data-testid="icon-hard-drive" />,

@@ -1,6 +1,5 @@
 import React from "react";
 import { LayoutGrid, List, Settings2 } from "lucide-react";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -16,6 +15,43 @@ interface ViewControlsToolbarProps {
   onViewModeChange: (mode: "grid" | "list") => void;
   listDensity: "comfortable" | "compact" | "ultra-compact";
   onListDensityChange: (density: "comfortable" | "compact" | "ultra-compact") => void;
+}
+
+/**
+ * Hi-fi view toggle — segmented grid/list control matching the design's
+ * ViewToggle primitive (single rounded shell, active swatch tinted with
+ * accent-soft + accent text).
+ */
+function ViewToggleButton({
+  active,
+  onClick,
+  ariaLabel,
+  children,
+}: Readonly<{
+  active: boolean;
+  onClick: () => void;
+  ariaLabel: string;
+  children: React.ReactNode;
+}>) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={ariaLabel}
+      aria-pressed={active}
+      className="inline-flex items-center justify-center rounded-[5px] transition-colors"
+      style={{
+        height: 24,
+        width: 30,
+        background: active ? "var(--hf-accent-soft)" : "transparent",
+        color: active ? "var(--hf-accent)" : "var(--hf-fg-3)",
+        border: "1px solid transparent",
+        borderColor: active ? "var(--hf-accent-line)" : "transparent",
+      }}
+    >
+      {children}
+    </button>
+  );
 }
 
 export default function ViewControlsToolbar({
@@ -55,18 +91,30 @@ export default function ViewControlsToolbar({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      <ToggleGroup
-        type="single"
-        value={viewMode}
-        onValueChange={(value) => value && onViewModeChange(value as "grid" | "list")}
+      <div
+        className="inline-flex items-center gap-0.5 rounded-md p-0.5"
+        style={{
+          background: "var(--hf-bg-2)",
+          border: "1px solid var(--hf-bd)",
+        }}
+        role="group"
+        aria-label="View mode"
       >
-        <ToggleGroupItem value="grid" aria-label="Grid View">
-          <LayoutGrid className="h-4 w-4" />
-        </ToggleGroupItem>
-        <ToggleGroupItem value="list" aria-label="List View">
-          <List className="h-4 w-4" />
-        </ToggleGroupItem>
-      </ToggleGroup>
+        <ViewToggleButton
+          active={viewMode === "grid"}
+          onClick={() => onViewModeChange("grid")}
+          ariaLabel="Grid view"
+        >
+          <LayoutGrid className="h-3.5 w-3.5" />
+        </ViewToggleButton>
+        <ViewToggleButton
+          active={viewMode === "list"}
+          onClick={() => onViewModeChange("list")}
+          ariaLabel="List view"
+        >
+          <List className="h-3.5 w-3.5" />
+        </ViewToggleButton>
+      </div>
     </>
   );
 }

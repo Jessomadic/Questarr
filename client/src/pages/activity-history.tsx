@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { apiRequest } from "@/lib/queryClient";
 import { formatBytes } from "@/lib/downloads-utils";
+import ActivityTabsHeader from "@/components/ActivityTabsHeader";
 
 interface ActivityHistoryEvent {
   id: string;
@@ -65,11 +66,12 @@ export default function ActivityHistoryPage() {
 
   return (
     <div className="h-full overflow-auto p-4 md:p-6 space-y-4">
+      <ActivityTabsHeader active="history" counts={{ history: data?.total ?? 0 }} />
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <Clock3 className="h-5 w-5 text-muted-foreground" />
-            <h2 className="text-lg font-semibold tracking-normal">Activity History</h2>
+            <h1 className="hf-page-h1">History</h1>
             <Badge variant="secondary">{data?.total ?? 0}</Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">

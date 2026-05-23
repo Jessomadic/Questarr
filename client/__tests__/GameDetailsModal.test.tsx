@@ -63,6 +63,7 @@ vi.mock("lucide-react", () => ({
   Search: (props: Record<string, unknown>) => <div data-testid="icon-search" {...props} />,
   ThumbsUp: (props: Record<string, unknown>) => <div data-testid="icon-thumbs-up" {...props} />,
   Trash2: (props: Record<string, unknown>) => <div data-testid="icon-trash2" {...props} />,
+  Bookmark: (props: Record<string, unknown>) => <div data-testid="icon-bookmark" {...props} />,
 }));
 
 vi.mock("react-icons/fa", () => ({
@@ -523,23 +524,25 @@ describe("GameDetailsModal", () => {
     });
   });
 
-  describe("SourceBadge variants", () => {
-    it("shows 'Steam Wishlist' badge when source is steam", () => {
+  describe("Source eyebrow", () => {
+    it("shows 'IMPORTED · STEAM' eyebrow when source is steam", () => {
       renderComponent({ ...mockGame, source: "steam" } as unknown as import("@shared/schema").Game);
-      expect(screen.getByText("Steam Wishlist")).toBeInTheDocument();
+      expect(screen.getByText("IMPORTED · STEAM")).toBeInTheDocument();
     });
 
-    it("shows 'Via API' badge when source is api", () => {
+    it("shows 'IMPORTED · API' eyebrow when source is api", () => {
       renderComponent({ ...mockGame, source: "api" } as unknown as import("@shared/schema").Game);
-      expect(screen.getByText("Via API")).toBeInTheDocument();
+      expect(screen.getByText("IMPORTED · API")).toBeInTheDocument();
     });
 
-    it("shows 'Added Manually' badge when source is manual", () => {
+    it("renders the hero without a source eyebrow when source is manual", () => {
       renderComponent({
         ...mockGame,
         source: "manual",
       } as unknown as import("@shared/schema").Game);
-      expect(screen.getByText("Added Manually")).toBeInTheDocument();
+      // No prefix eyebrow for manually-added games; the source-imported eyebrows
+      // surface only when the game was imported from an external source.
+      expect(screen.queryByText(/^IMPORTED ·/)).not.toBeInTheDocument();
     });
   });
 
@@ -660,6 +663,36 @@ describe("GameDetailsModal", () => {
 
       // Summary should be collapsed again
       expect(screen.queryByRole("button", { name: /show less/i })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Monitor button integration", () => {
+    it("renders the MonitorBtn in the unmonitored state for a game without a monitored flag", () => {
+      renderComponent();
+      const btn = screen.getByTestId("btn-monitor-1");
+      expect(btn).toBeInTheDocument();
+      expect(btn).toHaveAttribute("aria-pressed", "false");
+      expect(btn).toHaveAttribute("aria-label", "Start monitoring this game for new releases");
+      expect(btn).toHaveTextContent("Monitor");
+    });
+
+    it("renders the MonitorBtn in the monitored state when game.monitored is true", () => {
+      renderComponent({ ...mockGame, monitored: true } as typeof mockGame);
+      const btn = screen.getByTestId("btn-monitor-1");
+      expect(btn).toHaveAttribute("aria-pressed", "true");
+      expect(btn).toHaveAttribute("aria-label", "Stop monitoring this game");
+      expect(btn).toHaveTextContent("Monitored");
+    });
+
+    it("fires a PATCH to the monitored endpoint when clicked", async () => {
+      renderComponent();
+      fireEvent.click(screen.getByTestId("btn-monitor-1"));
+      await waitFor(() => {
+        expect(global.fetch).toHaveBeenCalledWith(
+          expect.stringContaining("/api/games/1/monitored"),
+          expect.objectContaining({ method: "PATCH" })
+        );
+      });
     });
   });
 });

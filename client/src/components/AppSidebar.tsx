@@ -1,199 +1,111 @@
 import {
   Home,
-  Library,
+  Library as LibraryIcon,
   Download,
   Calendar,
   Settings,
-  ListChecks,
-  Database,
-  HardDrive,
   Compass,
-  LogOut,
-  User,
   Newspaper,
   Rss,
   PieChart,
-  Activity,
-  ClipboardList,
   ServerCog,
-  Bell,
-  SlidersHorizontal,
+  Bookmark,
 } from "lucide-react";
 import { useMemo } from "react";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarHeader,
-} from "@/components/ui/sidebar";
-import { Badge } from "@/components/ui/badge";
 import { useQuery } from "@tanstack/react-query";
 import { type Game, type DownloadStatus } from "@shared/schema";
 import { useAuth } from "@/lib/auth";
-import { GitHubVersionLink } from "@/components/GitHubVersionLink";
 
-interface NavigationItem {
+interface NavItem {
   title: string;
   url: string;
   icon: typeof Home;
-  badge?: string;
   legacyUrls?: string[];
+  alert?: boolean;
 }
 
-interface NavigationGroup {
-  label: string;
-  items: NavigationItem[];
+interface NavGroup {
+  items: NavItem[];
 }
 
-const navigationGroups: NavigationGroup[] = [
+const navGroups: NavGroup[] = [
   {
-    label: "Library",
     items: [
+      { title: "Dashboard", url: "/", icon: Home },
+      { title: "Discover", url: "/discover", icon: Compass },
+      { title: "Library", url: "/library", icon: LibraryIcon },
       {
-        title: "Dashboard",
-        url: "/",
-        icon: Home,
-      },
-      {
-        title: "Library",
-        url: "/library",
-        icon: Library,
-      },
-      {
-        title: "Wanted",
-        url: "/wanted",
-        icon: ListChecks,
-        legacyUrls: ["/wishlist"],
-      },
-      {
-        title: "Discover",
-        url: "/discover",
-        icon: Compass,
-      },
-      {
-        title: "Calendar",
-        url: "/calendar",
-        icon: Calendar,
-      },
-    ],
-  },
-  {
-    label: "Activity",
-    items: [
-      {
-        title: "Queue",
+        title: "Downloads",
         url: "/activity/queue",
         icon: Download,
-        legacyUrls: ["/downloads", "/activity"],
+        legacyUrls: ["/downloads", "/activity", "/activity/history", "/activity/blocklist"],
       },
+      { title: "Calendar", url: "/calendar", icon: Calendar },
       {
-        title: "History",
-        url: "/activity/history",
-        icon: Activity,
+        title: "Wishlist",
+        url: "/wanted",
+        icon: Bookmark,
+        legacyUrls: ["/wishlist"],
       },
-      {
-        title: "Blocklist",
-        url: "/activity/blocklist",
-        icon: ClipboardList,
-      },
+      { title: "xREL.to", url: "/xrel", icon: Newspaper },
+      { title: "RSS Feeds", url: "/rss", icon: Rss },
+      { title: "Stats", url: "/stats", icon: PieChart },
     ],
   },
   {
-    label: "Feeds",
     items: [
       {
-        title: "xREL.to PreDB",
-        url: "/xrel",
-        icon: Newspaper,
-      },
-      {
-        title: "RSS Feeds",
-        url: "/rss",
-        icon: Rss,
-      },
-      {
-        title: "Stats",
-        url: "/stats",
-        icon: PieChart,
-      },
-    ],
-  },
-  {
-    label: "Settings",
-    items: [
-      {
-        title: "General",
+        title: "Settings",
         url: "/settings",
         icon: Settings,
+        legacyUrls: [
+          "/indexers",
+          "/downloaders",
+          "/settings/profiles",
+          "/settings/media-management",
+          "/settings/indexers",
+          "/settings/download-clients",
+          "/settings/connect",
+        ],
       },
       {
-        title: "Profiles",
-        url: "/settings/profiles",
-        icon: SlidersHorizontal,
-      },
-      {
-        title: "Media Management",
-        url: "/settings/media-management",
-        icon: Library,
-      },
-      {
-        title: "Indexers",
-        url: "/settings/indexers",
-        icon: Database,
-        legacyUrls: ["/indexers"],
-      },
-      {
-        title: "Download Clients",
-        url: "/settings/download-clients",
-        icon: HardDrive,
-        legacyUrls: ["/downloaders"],
-      },
-      {
-        title: "Connect",
-        url: "/settings/connect",
-        icon: Bell,
-      },
-    ],
-  },
-  {
-    label: "System",
-    items: [
-      {
-        title: "Status",
+        title: "System",
         url: "/system/status",
         icon: ServerCog,
-      },
-      {
-        title: "Tasks",
-        url: "/system/tasks",
-        icon: ListChecks,
-      },
-      {
-        title: "Logs",
-        url: "/system/logs",
-        icon: Activity,
+        legacyUrls: ["/system/tasks", "/system/logs"],
       },
     ],
   },
 ];
+
+interface StorageInfo {
+  downloaderId: string;
+  downloaderName: string;
+  freeSpace: number;
+  totalSpace?: number;
+  error?: string;
+}
 
 interface AppSidebarProps {
   activeItem?: string;
   onNavigate?: (url: string) => void;
 }
 
+function formatTB(bytes: number): string {
+  if (!bytes || bytes < 0) return "0";
+  const tb = bytes / 1024 ** 4;
+  if (tb >= 1) return tb.toFixed(2);
+  const gb = bytes / 1024 ** 3;
+  return gb.toFixed(0);
+}
+
+function formatTBUnit(bytes: number): string {
+  if (bytes >= 1024 ** 4) return "TB";
+  return "GB";
+}
+
 export default function AppSidebar({ activeItem = "/", onNavigate }: Readonly<AppSidebarProps>) {
   const { logout, user } = useAuth();
-
-  const handleNavigation = (url: string) => {
-    onNavigate?.(url);
-  };
 
   const { data: games = [] } = useQuery<Game[]>({
     queryKey: ["/api/games"],
@@ -202,6 +114,11 @@ export default function AppSidebar({ activeItem = "/", onNavigate }: Readonly<Ap
   const { data: downloadsData } = useQuery<{ downloads: DownloadStatus[] }>({
     queryKey: ["/api/downloads"],
     refetchInterval: 5000,
+  });
+
+  const { data: storageInfo = [] } = useQuery<StorageInfo[]>({
+    queryKey: ["/api/downloaders/storage"],
+    refetchInterval: 5 * 60 * 1000,
   });
 
   const { libraryCount, wantedCount } = useMemo(() => {
@@ -217,121 +134,115 @@ export default function AppSidebar({ activeItem = "/", onNavigate }: Readonly<Ap
       { libraryCount: 0, wantedCount: 0 }
     );
   }, [games]);
+
   const activeDownloadsCount =
-    downloadsData?.downloads?.filter((d) => d.status === "downloading").length || 0;
-  const failedDownloadsCount =
-    downloadsData?.downloads?.filter((d) => d.status === "error").length || 0;
+    downloadsData?.downloads?.filter((d) => d.status === "downloading").length ?? 0;
 
-  const groups = navigationGroups.map((group) => ({
-    ...group,
-    items: group.items.map((item) => {
-      let badge: string | undefined;
-
-      if (item.title === "Library" && libraryCount > 0) {
-        badge = libraryCount.toString();
-      } else if (item.title === "Wanted" && wantedCount > 0) {
-        badge = wantedCount.toString();
-      } else if (item.title === "Queue" && activeDownloadsCount > 0) {
-        badge = activeDownloadsCount.toString();
-      } else if (item.title === "History" && failedDownloadsCount > 0) {
-        badge = failedDownloadsCount.toString();
-      }
-
-      return { ...item, badge };
-    }),
-  }));
-
-  const isActive = (item: NavigationItem) => {
-    if (activeItem === item.url || item.legacyUrls?.includes(activeItem)) return true;
-    const pathDepth = item.url.split("/").filter(Boolean).length;
-    return pathDepth > 1 && activeItem.startsWith(`${item.url}/`);
+  const badges: Record<string, { value: number; alert?: boolean } | undefined> = {
+    Library: libraryCount > 0 ? { value: libraryCount } : undefined,
+    Wishlist: wantedCount > 0 ? { value: wantedCount } : undefined,
+    Downloads: activeDownloadsCount > 0 ? { value: activeDownloadsCount, alert: true } : undefined,
   };
 
+  const isActive = (item: NavItem): boolean => {
+    if (activeItem === item.url) return true;
+    if (item.legacyUrls?.includes(activeItem)) return true;
+    const depth = item.url.split("/").filter(Boolean).length;
+    if (depth > 1 && activeItem.startsWith(`${item.url}/`)) return true;
+    return false;
+  };
+
+  // Aggregate free/total across downloaders for the ambient disk indicator.
+  const disk = useMemo(() => {
+    if (storageInfo.length === 0) return null;
+    const free = storageInfo.reduce((sum, s) => sum + (s.freeSpace ?? 0), 0);
+    const total = storageInfo.reduce((sum, s) => sum + (s.totalSpace ?? 0), 0);
+    if (!total) return { free, total: 0, pct: 0 };
+    const used = total - free;
+    const pct = Math.max(0, Math.min(100, (used / total) * 100));
+    return { free, total, pct };
+  }, [storageInfo]);
+
+  const userInitial = (user?.username ?? "?").charAt(0).toUpperCase();
+
   return (
-    <Sidebar data-testid="sidebar-main">
-      <SidebarHeader className="p-4">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 flex items-center justify-center">
-            <img src="/Questarr.svg" alt="Questarr Logo" className="w-8 h-8" />
-          </div>
-          <div>
-            <span className="truncate font-semibold">Questarr</span>
-            <p className="text-xs text-muted-foreground">Game Management</p>
-          </div>
+    <aside className="hf-side" data-testid="sidebar-main">
+      <div className="hf-brand">
+        <div className="hf-brand-mark" aria-hidden="true">
+          Q
         </div>
-      </SidebarHeader>
-
-      <SidebarContent>
-        {groups.map((group) => (
-          <SidebarGroup key={group.label}>
-            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {group.items.map((item) => (
-                  <SidebarMenuItem key={`${group.label}-${item.title}`}>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={isActive(item)}
-                      data-testid={`nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
-                    >
-                      <button
-                        onClick={() => handleNavigation(item.url)}
-                        className="flex items-center justify-between w-full"
-                        aria-label={
-                          item.badge
-                            ? `${item.title}, ${item.badge} ${
-                                item.title === "Queue" ? "active downloads" : "items"
-                              }`
-                            : undefined
-                        }
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <item.icon className="w-4 h-4 shrink-0" />
-                          <span className="truncate">{item.title}</span>
-                        </div>
-                        {item.badge && (
-                          <Badge variant="secondary" className="ml-auto text-xs">
-                            {item.badge}
-                          </Badge>
-                        )}
-                      </button>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ))}
-        <div className="flex-1" />
-        {/* Divider above GitHub link */}
-        <div className="border-t border-[#374151]/40 mx-2 mb-2" />
-        {/* GitHub link and version info at the bottom */}
-        <div className="flex items-center justify-center pb-2">
-          <GitHubVersionLink />
+        <div className="min-w-0 flex-1">
+          <div className="hf-brand-name">Questarr</div>
+          <div className="hf-brand-ver">v1.3.0</div>
         </div>
-      </SidebarContent>
+      </div>
 
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              size="lg"
-              onClick={() => logout()}
-              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground cursor-pointer w-full"
-              tooltip="Log out"
-            >
-              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                <User className="size-4" />
-              </div>
-              <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-semibold">{user?.username || "User"}</span>
-                <span className="truncate text-xs">Logged in</span>
-              </div>
-              <LogOut className="ml-auto size-4" />
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
-    </Sidebar>
+      {navGroups.map((group, gIdx) => (
+        <div key={gIdx} className="contents">
+          {gIdx > 0 && <div className="hf-nav-divider" />}
+          {group.items.map((item) => {
+            const Icon = item.icon;
+            const active = isActive(item);
+            const badge = badges[item.title];
+            return (
+              <button
+                key={item.title}
+                type="button"
+                onClick={() => onNavigate?.(item.url)}
+                className={`hf-nav-item${active ? " active" : ""}`}
+                aria-current={active ? "page" : undefined}
+                data-testid={`nav-${item.title.toLowerCase().replace(/[\s.]+/g, "-")}`}
+              >
+                <span className="hf-nav-ico">
+                  <Icon strokeWidth={1.75} />
+                </span>
+                <span className="hf-nav-label">{item.title}</span>
+                {badge && (
+                  <span className={`hf-nav-badge${badge.alert ? " alert" : ""}`}>
+                    {badge.value}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+
+      <div className="hf-side-foot">
+        {disk && disk.total > 0 && (
+          <div className="hf-disk" aria-label="Disk usage">
+            <div className="hf-disk-label">
+              <span>Disk</span>
+              <span className="hf-disk-val">
+                <b>{formatTB(disk.total - disk.free)}</b> / {formatTB(disk.total)}{" "}
+                {formatTBUnit(disk.total)}
+              </span>
+            </div>
+            <div className="hf-disk-bar">
+              <div style={{ width: `${disk.pct}%` }} />
+            </div>
+          </div>
+        )}
+
+        <button
+          type="button"
+          className="hf-user"
+          onClick={() => logout()}
+          aria-label="User menu — click to log out"
+          data-testid="button-user-menu"
+        >
+          <div className="hf-avatar" aria-hidden="true">
+            {userInitial}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="hf-user-who">{user?.username ?? "User"}</div>
+            <div className="hf-user-role">Sign out</div>
+          </div>
+          <span className="hf-user-cog" aria-hidden="true">
+            <Settings size={13} strokeWidth={1.75} />
+          </span>
+        </button>
+      </div>
+    </aside>
   );
 }

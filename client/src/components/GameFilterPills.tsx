@@ -1,6 +1,4 @@
-import React from "react";
 import { Search, Download, RefreshCw, EyeOff } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface GameFilterPillsProps {
@@ -12,6 +10,29 @@ interface GameFilterPillsProps {
   setShowUpdateAvailableOnly?: (value: boolean | ((prev: boolean) => boolean)) => void;
   showHiddenOnly?: boolean;
   setShowHiddenOnly?: (value: boolean | ((prev: boolean) => boolean)) => void;
+}
+
+interface ChipProps {
+  active: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  label: string;
+  ariaLabel: string;
+}
+
+function Chip({ active, onClick, icon, label, ariaLabel }: Readonly<ChipProps>) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={ariaLabel}
+      aria-pressed={active}
+      className={`hf-chip${active ? " active" : ""}`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
 }
 
 export default function GameFilterPills({
@@ -26,46 +47,37 @@ export default function GameFilterPills({
 }: Readonly<GameFilterPillsProps>) {
   return (
     <>
-      <Button
-        variant={showSearchResultsOnly ? "default" : "outline"}
-        size="sm"
-        className="h-7 gap-1.5 text-xs"
+      <Chip
+        active={showSearchResultsOnly}
         onClick={() => setShowSearchResultsOnly(!showSearchResultsOnly)}
-        aria-label="Show games with search results only"
-      >
-        <Search className="h-3 w-3" />
-        Has Results
-      </Button>
+        icon={<Search className="h-3 w-3" />}
+        label="Has results"
+        ariaLabel="Show games with search results only"
+      />
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button
-            variant={showDownloadsOnly ? "default" : "outline"}
-            size="sm"
-            className="h-7 gap-1.5 text-xs"
+          <Chip
+            active={showDownloadsOnly}
             onClick={() => setShowDownloadsOnly((v) => !v)}
-            aria-label={showDownloadsOnly ? "Show all games" : "Show games with downloads only"}
-          >
-            <Download className="h-3 w-3" />
-            Has Downloads
-          </Button>
+            icon={<Download className="h-3 w-3" />}
+            label="Has downloads"
+            ariaLabel={showDownloadsOnly ? "Show all games" : "Show games with downloads only"}
+          />
         </TooltipTrigger>
         <TooltipContent>{showDownloadsOnly ? "Show all" : "Has downloads"}</TooltipContent>
       </Tooltip>
       {setShowUpdateAvailableOnly && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button
-              variant={showUpdateAvailableOnly ? "default" : "outline"}
-              size="sm"
-              className="h-7 gap-1.5 text-xs"
+            <Chip
+              active={showUpdateAvailableOnly}
               onClick={() => setShowUpdateAvailableOnly((v) => !v)}
-              aria-label={
+              icon={<RefreshCw className="h-3 w-3" />}
+              label="Update available"
+              ariaLabel={
                 showUpdateAvailableOnly ? "Show all games" : "Show games with update downloads only"
               }
-            >
-              <RefreshCw className="h-3 w-3" />
-              Update Available
-            </Button>
+            />
           </TooltipTrigger>
           <TooltipContent>
             {showUpdateAvailableOnly ? "Show all" : "Has update downloads"}
@@ -75,16 +87,13 @@ export default function GameFilterPills({
       {setShowHiddenOnly && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button
-              variant={showHiddenOnly ? "default" : "outline"}
-              size="sm"
-              className="h-7 gap-1.5 text-xs"
+            <Chip
+              active={showHiddenOnly}
               onClick={() => setShowHiddenOnly((v) => !v)}
-              aria-label={showHiddenOnly ? "Show visible games" : "Show hidden games only"}
-            >
-              <EyeOff className="h-3 w-3" />
-              Hidden
-            </Button>
+              icon={<EyeOff className="h-3 w-3" />}
+              label="Hidden"
+              ariaLabel={showHiddenOnly ? "Show visible games" : "Show hidden games only"}
+            />
           </TooltipTrigger>
           <TooltipContent>{showHiddenOnly ? "Show visible games" : "Hidden games"}</TooltipContent>
         </Tooltip>

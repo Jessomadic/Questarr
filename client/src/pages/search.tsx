@@ -285,7 +285,7 @@ export default function SearchPage() {
   return (
     <div className="h-full overflow-auto p-6">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Search</h1>
+        <h1 className="hf-page-h1">Search</h1>
         <p className="text-muted-foreground text-sm mt-0.5">
           Search for games across configured indexers
         </p>

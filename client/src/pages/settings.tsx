@@ -47,6 +47,7 @@ import PasswordSettings from "@/components/PasswordSettings";
 import type { Config, UserSettings, DownloadRules, ReleaseBlacklist } from "@shared/schema";
 import { downloadRulesSchema } from "@shared/schema";
 import { CANONICAL_PLATFORMS } from "@shared/title-utils";
+import SettingsTabsHeader from "@/components/SettingsTabsHeader";
 import { useState, useEffect, useRef, useMemo } from "react";
 
 interface CertInfo {
@@ -632,8 +633,9 @@ export default function SettingsPage() {
 
   return (
     <div className="h-full overflow-auto p-6">
+      <SettingsTabsHeader active="general" />
       <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+        <h1 className="hf-page-h1">Settings</h1>
         <p className="text-muted-foreground text-sm mt-0.5">
           Configure your preferences and system settings
         </p>
@@ -654,14 +656,46 @@ export default function SettingsPage() {
         )}
 
         <Tabs defaultValue="general" className="w-full">
-          <TabsList className="mb-8 flex w-full flex-nowrap overflow-x-auto [&>*]:shrink-0">
-            <TabsTrigger value="general">General</TabsTrigger>
-            <TabsTrigger value="rules">Rules</TabsTrigger>
-            <TabsTrigger value="services">Services</TabsTrigger>
-            <TabsTrigger value="account">Account</TabsTrigger>
-            <TabsTrigger value="security">Security</TabsTrigger>
-            <TabsTrigger value="system">System</TabsTrigger>
-            <TabsTrigger value="blacklist">Blacklist</TabsTrigger>
+          <TabsList className="hf-segmented-rail mb-8 flex-nowrap [&>*]:shrink-0 h-auto">
+            <TabsTrigger
+              value="general"
+              className="hf-segmented-tab data-[state=active]:shadow-none"
+            >
+              General
+            </TabsTrigger>
+            <TabsTrigger value="rules" className="hf-segmented-tab data-[state=active]:shadow-none">
+              Rules
+            </TabsTrigger>
+            <TabsTrigger
+              value="services"
+              className="hf-segmented-tab data-[state=active]:shadow-none"
+            >
+              Services
+            </TabsTrigger>
+            <TabsTrigger
+              value="account"
+              className="hf-segmented-tab data-[state=active]:shadow-none"
+            >
+              Account
+            </TabsTrigger>
+            <TabsTrigger
+              value="security"
+              className="hf-segmented-tab data-[state=active]:shadow-none"
+            >
+              Security
+            </TabsTrigger>
+            <TabsTrigger
+              value="system"
+              className="hf-segmented-tab data-[state=active]:shadow-none"
+            >
+              System
+            </TabsTrigger>
+            <TabsTrigger
+              value="blacklist"
+              className="hf-segmented-tab data-[state=active]:shadow-none"
+            >
+              Blacklist
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="general" className="space-y-6">

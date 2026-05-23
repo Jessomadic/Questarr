@@ -1,8 +1,10 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Settings2, AlertCircle } from "lucide-react";
+import { Loader2, Settings2, AlertCircle, Star, Plus } from "lucide-react";
 import GameCarouselSection from "@/components/GameCarouselSection";
+import CoverBackdrop from "@/components/CoverBackdrop";
+import { gradientForTitle } from "@/lib/cover-gradient";
 import { type Game, type Config } from "@shared/schema";
 import { type GameStatus } from "@/components/StatusBadge";
 import { useHiddenMutation } from "@/hooks/use-hidden-mutation";
@@ -105,6 +107,17 @@ export default function DiscoverPage() {
       const response = await apiRequest("GET", "/api/games?includeHidden=true");
       return response.json();
     },
+    enabled: !!config?.igdb.configured,
+  });
+
+  // Editor's-pick hero — first popular IGDB game, for the Discover banner.
+  const { data: featuredGames = [] } = useQuery<Game[]>({
+    queryKey: ["/api/igdb/popular", "featured"],
+    queryFn: async () => {
+      const response = await apiRequest("GET", "/api/igdb/popular?limit=10");
+      return response.json();
+    },
+    staleTime: STATIC_DATA_STALE_TIME,
     enabled: !!config?.igdb.configured,
   });
 
@@ -374,6 +387,12 @@ export default function DiscoverPage() {
     [trackGameMutation]
   );
 
+  // Pick the first popular game that isn't already in the library as the hero.
+  const featured = useMemo<Game | null>(() => {
+    const inLibrary = new Set(localGames.map((g) => g.igdbId));
+    return featuredGames.find((g) => !inLibrary.has(g.igdbId)) ?? featuredGames[0] ?? null;
+  }, [featuredGames, localGames]);
+
   const handleToggleHidden = useCallback(
     (gameId: string, hidden: boolean) => {
       // We only support hiding from discovery page for now via the card button
@@ -490,16 +509,35 @@ export default function DiscoverPage() {
         <Tabs defaultValue="igdb" className="space-y-6">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight">Discover</h1>
-              <p className="text-muted-foreground text-sm mt-0.5">
-                Explore popular games, new releases, and find your next adventure
+              <h1 className="hf-page-h1">Discover</h1>
+              <p
+                className="hf-mono mt-1"
+                style={{
+                  fontSize: 10.5,
+                  letterSpacing: ".08em",
+                  color: "var(--hf-fg-3)",
+                  textTransform: "uppercase",
+                }}
+              >
+                Browse · curate · add to library
               </p>
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
-              <TabsList>
-                <TabsTrigger value="igdb">IGDB</TabsTrigger>
-                <TabsTrigger value="rss" className="gap-2">
+              <TabsList
+                className="hf-tabs-row bg-transparent p-0 h-auto rounded-none"
+                style={{ padding: 0, border: 0 }}
+              >
+                <TabsTrigger
+                  value="igdb"
+                  className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none"
+                >
+                  IGDB
+                </TabsTrigger>
+                <TabsTrigger
+                  value="rss"
+                  className="hf-tab data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none gap-2"
+                >
                   <Rss className="h-4 w-4" /> RSS
                 </TabsTrigger>
               </TabsList>
@@ -507,6 +545,8 @@ export default function DiscoverPage() {
           </div>
 
           <TabsContent value="igdb" className="space-y-8">
+            {featured && <DiscoverHero game={featured} onTrack={() => handleTrackGame(featured)} />}
+
             <div className="flex justify-end">
               <Button
                 variant="outline"
@@ -569,7 +609,17 @@ export default function DiscoverPage() {
             {/* By Genre Section */}
             <div className="space-y-4">
               <div className="flex items-center gap-4">
-                <h2 className="text-xl font-semibold">By Genre</h2>
+                <h2
+                  className="hf-display"
+                  style={{
+                    fontSize: 16,
+                    fontWeight: 600,
+                    letterSpacing: "-0.005em",
+                    color: "var(--hf-fg)",
+                  }}
+                >
+                  By Genre
+                </h2>
                 <Select value={selectedGenre} onValueChange={setSelectedGenre}>
                   <SelectTriggerWithSpinner
                     className="w-[180px]"
@@ -608,7 +658,17 @@ export default function DiscoverPage() {
             {/* By Platform Section */}
             <div className="space-y-4">
               <div className="flex items-center gap-4">
-                <h2 className="text-xl font-semibold">By Platform</h2>
+                <h2
+                  className="hf-display"
+                  style={{
+                    fontSize: 16,
+                    fontWeight: 600,
+                    letterSpacing: "-0.005em",
+                    color: "var(--hf-fg)",
+                  }}
+                >
+                  By Platform
+                </h2>
                 <Select value={selectedPlatform} onValueChange={setSelectedPlatform}>
                   <SelectTriggerWithSpinner
                     className="w-[180px]"
@@ -658,6 +718,116 @@ export default function DiscoverPage() {
             <RssFeedList />
           </TabsContent>
         </Tabs>
+      </div>
+    </div>
+  );
+}
+
+/** Editor's-pick hero banner shown at the top of the Discover IGDB tab. */
+function DiscoverHero({ game, onTrack }: { game: Game; onTrack: () => void }) {
+  const grad = gradientForTitle(game.title);
+  const year = game.releaseDate ? new Date(game.releaseDate).getFullYear() : null;
+
+  return (
+    <div
+      className="relative overflow-hidden"
+      style={{
+        borderRadius: 14,
+        border: "1px solid var(--hf-bd)",
+        background: `linear-gradient(${grad.angle}deg, ${grad.from} 0%, ${grad.to} 100%)`,
+      }}
+    >
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background: "radial-gradient(circle at 18% 50%, rgba(0,0,0,0) 0%, rgba(0,0,0,.66) 100%)",
+        }}
+      />
+      <div className="relative flex flex-col md:flex-row gap-6 p-6 md:p-8">
+        <div className="flex-shrink-0 hidden sm:block">
+          {game.coverUrl ? (
+            <img
+              src={game.coverUrl}
+              alt=""
+              style={{
+                width: 150,
+                aspectRatio: "3/4",
+                objectFit: "cover",
+                borderRadius: 8,
+                boxShadow: "0 24px 60px -16px rgba(0,0,0,.8), 0 0 0 1px rgba(255,255,255,.08)",
+              }}
+            />
+          ) : (
+            <div
+              className="relative overflow-hidden"
+              style={{
+                width: 150,
+                aspectRatio: "3/4",
+                borderRadius: 8,
+                boxShadow: "0 24px 60px -16px rgba(0,0,0,.8), 0 0 0 1px rgba(255,255,255,.08)",
+              }}
+            >
+              <CoverBackdrop title={game.title} />
+            </div>
+          )}
+        </div>
+        <div className="flex-1 min-w-0">
+          <div
+            className="hf-mono mb-2"
+            style={{
+              fontSize: 11,
+              letterSpacing: ".18em",
+              color: "rgba(255,255,255,.55)",
+              textTransform: "uppercase",
+            }}
+          >
+            Editor's pick · trending this week
+          </div>
+          <h2
+            className="hf-display text-white m-0 mb-3"
+            style={{ fontSize: 34, fontWeight: 600, lineHeight: 1, letterSpacing: "-.02em" }}
+          >
+            {game.title}
+          </h2>
+          {game.summary && (
+            <p
+              className="mb-4 max-w-2xl line-clamp-3"
+              style={{ fontSize: 13.5, lineHeight: 1.55, color: "rgba(255,255,255,.78)" }}
+            >
+              {game.summary}
+            </p>
+          )}
+          <div
+            className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-5"
+            style={{ color: "rgba(255,255,255,.7)" }}
+          >
+            {game.rating != null && (
+              <span className="hf-mono inline-flex items-center gap-1.5" style={{ fontSize: 12 }}>
+                <Star size={13} style={{ color: "var(--hf-warn)" }} fill="currentColor" />
+                <b className="hf-display text-white" style={{ fontWeight: 600, fontSize: 15 }}>
+                  {(game.rating / 10).toFixed(1)}
+                </b>
+                <span style={{ color: "rgba(255,255,255,.5)" }}>IGDB</span>
+              </span>
+            )}
+            {year && (
+              <span className="hf-mono" style={{ fontSize: 12 }}>
+                {year}
+              </span>
+            )}
+            {game.genres && game.genres.length > 0 && (
+              <span className="hf-mono" style={{ fontSize: 12, textTransform: "uppercase" }}>
+                {game.genres[0]}
+              </span>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <button type="button" className="hf-btn primary" onClick={onTrack}>
+              <Plus size={14} />
+              Add to wishlist
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

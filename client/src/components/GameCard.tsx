@@ -6,6 +6,7 @@ import { Download, Info, Star, Calendar, Eye, EyeOff, Loader2 } from "lucide-rea
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import StatusBadge, { type GameStatus } from "./StatusBadge";
+import MonitorBtn from "./MonitorBtn";
 import { type Game, type DownloadSummary } from "@shared/schema";
 import DownloadIndicator from "./DownloadIndicator";
 import SearchResultsBadge from "./SearchResultsBadge";
@@ -17,6 +18,7 @@ import { apiRequest, ApiError } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import LazyModalFallback from "./LazyModalFallback";
 import { getReleaseStatus } from "@/lib/game-utils";
+import { useLocation } from "wouter";
 
 const GameDetailsModal = lazy(() => import("./GameDetailsModal"));
 
@@ -47,6 +49,7 @@ const GameCard = ({
 }: GameCardProps) => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [, navigate] = useLocation();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -98,9 +101,14 @@ const GameCard = ({
   };
 
   const handleDetailsClick = () => {
-    console.warn(`View details triggered for game: ${game.title}`);
-    setDetailsOpen(true);
     onViewDetails?.(game.id);
+    // Discovery games aren't saved yet (temp id), so they can't be routed to —
+    // keep the modal for them. Library games open the full-screen details page.
+    if (isDiscovery || isDiscoveryId(game.id)) {
+      setDetailsOpen(true);
+    } else {
+      navigate(`/game/${game.id}`);
+    }
   };
 
   const handleDownloadClick = async () => {
@@ -158,6 +166,9 @@ const GameCard = ({
           loading="lazy"
           data-testid={`img-cover-${game.id}`}
         />
+        {!isDiscovery && !selectable && (
+          <MonitorBtn gameId={game.id} monitored={game.monitored ?? false} variant="overlay" />
+        )}
         <DownloadIndicator summary={downloadSummary} />
         <div className="absolute top-2 right-2 flex flex-col gap-1">
           {!isDiscovery && game.status && <StatusBadge status={game.status} />}
@@ -179,7 +190,7 @@ const GameCard = ({
           )}
         </div>
         <SearchResultsBadge visible={game.searchResultsAvailable ?? false} />
-        <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200 rounded-t-md flex items-center justify-center gap-2">
+        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200 rounded-t-md flex items-end justify-center gap-2 p-3">
           {isDiscovery && (
             <Tooltip>
               <TooltipTrigger asChild>

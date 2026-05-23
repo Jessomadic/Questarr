@@ -27,7 +27,6 @@ import {
   Play,
   Pause,
   Trash2,
-  MoreHorizontal,
   RefreshCw,
   Info,
   Download,
@@ -44,15 +43,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import DownloadDetailsModal from "@/components/DownloadDetailsModal";
+import ActivityTabsHeader from "@/components/ActivityTabsHeader";
+import RowMore from "@/components/RowMore";
 const ClaimDownloadModal = lazy(() => import("@/components/ClaimDownloadModal"));
 const ClaimBatchModal = lazy(() => import("@/components/ClaimBatchModal"));
 
@@ -151,6 +147,35 @@ export default function Downloads() {
   });
 
   const downloads = useMemo(() => downloadsData?.downloads || [], [downloadsData?.downloads]);
+
+  const { data: storageInfo = [] } = useQuery<
+    Array<{ downloaderId: string; freeSpace: number; totalSpace?: number }>
+  >({
+    queryKey: ["/api/downloaders/storage"],
+    refetchInterval: 5 * 60 * 1000,
+  });
+
+  // Aggregate live throughput / disk metrics for the stat-card strip.
+  const stats = useMemo(() => {
+    const active = downloads.filter((d) => d.status === "downloading");
+    const downSpeed = active.reduce((sum, d) => sum + (d.downloadSpeed ?? 0), 0);
+    const upSpeed = downloads.reduce((sum, d) => sum + (d.uploadSpeed ?? 0), 0);
+    const ratios = downloads.map((d) => d.ratio).filter((r): r is number => typeof r === "number");
+    const avgRatio = ratios.length ? ratios.reduce((a, b) => a + b, 0) / ratios.length : null;
+    const free = storageInfo.reduce((sum, s) => sum + (s.freeSpace ?? 0), 0);
+    const total = storageInfo.reduce((sum, s) => sum + (s.totalSpace ?? 0), 0);
+    const diskPct = total > 0 ? Math.max(0, Math.min(100, ((total - free) / total) * 100)) : null;
+    return {
+      activeCount: active.length,
+      queuedCount: downloads.length,
+      downSpeed,
+      upSpeed,
+      avgRatio,
+      free,
+      total,
+      diskPct,
+    };
+  }, [downloads, storageInfo]);
 
   // Memoize errors to avoid recreating array on every render
   const errors = useMemo(() => downloadsData?.errors || [], [downloadsData?.errors]);
@@ -404,11 +429,14 @@ export default function Downloads() {
     );
   }
 
+  const queueCount = filteredDownloads.length;
+
   return (
     <div className="h-full overflow-auto p-6">
+      <ActivityTabsHeader active="queue" counts={{ queue: queueCount }} />
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Downloads</h1>
+          <h1 className="hf-page-h1">Downloads</h1>
           <p className="text-muted-foreground text-sm mt-0.5">
             Monitor and manage active downloads
           </p>
@@ -417,6 +445,48 @@ export default function Downloads() {
           <RefreshCw className="h-4 w-4 mr-2" />
           Refresh
         </Button>
+      </div>
+
+      {/* Stat-card strip (down speed · up speed · disk free · active) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+        <div className="hf-card hf-kpi">
+          <div className="k">Down speed</div>
+          <div className="v">{formatSpeed(stats.downSpeed).replace(/\/s$/, "")}</div>
+          <div className="t">
+            <span style={{ color: stats.activeCount > 0 ? "var(--hf-accent)" : undefined }}>
+              {stats.activeCount}
+            </span>{" "}
+            active
+          </div>
+        </div>
+        <div className="hf-card hf-kpi">
+          <div className="k">Up speed</div>
+          <div className="v">{formatSpeed(stats.upSpeed).replace(/\/s$/, "")}</div>
+          <div className="t">
+            {stats.avgRatio != null ? `ratio ${stats.avgRatio.toFixed(2)}` : "—"}
+          </div>
+        </div>
+        <div className="hf-card hf-kpi">
+          <div className="k">Disk free</div>
+          <div className="v">{stats.total > 0 ? formatBytes(stats.free) : "—"}</div>
+          <div className="t">
+            {stats.diskPct != null ? (
+              <>
+                <span style={{ color: stats.diskPct >= 80 ? "var(--hf-warn)" : undefined }}>
+                  {Math.round(stats.diskPct)}%
+                </span>{" "}
+                used
+              </>
+            ) : (
+              "no downloaders"
+            )}
+          </div>
+        </div>
+        <div className="hf-card hf-kpi">
+          <div className="k">Queue</div>
+          <div className="v">{stats.queuedCount}</div>
+          <div className="t">{stats.activeCount} downloading</div>
+        </div>
       </div>
 
       {/* Per-downloader summary */}
@@ -783,58 +853,47 @@ export default function Downloads() {
                         )}
                       </>
                     )}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="outline"
-                          size="icon"
-                          data-testid={`button-menu-${download.id}`}
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent>
+                    <RowMore variant="outline" triggerTestId={`button-menu-${download.id}`}>
+                      <DropdownMenuItem
+                        onClick={() => handleShowDetails(download)}
+                        data-testid={`button-details-${download.id}`}
+                      >
+                        <Info className="h-4 w-4 mr-2" />
+                        View Details
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => setClaimTarget(download)}
+                        data-testid={`button-link-${download.id}`}
+                      >
+                        <Link2 className="h-4 w-4 mr-2" />
+                        Link to Game
+                      </DropdownMenuItem>
+                      {download.extraction?.state === "needed" && (
                         <DropdownMenuItem
-                          onClick={() => handleShowDetails(download)}
-                          data-testid={`button-details-${download.id}`}
+                          onClick={() => handleExtract(download)}
+                          disabled={extractMutation.isPending}
+                          data-testid={`button-extract-${download.id}`}
                         >
-                          <Info className="h-4 w-4 mr-2" />
-                          View Details
+                          <ArchiveRestore className="h-4 w-4 mr-2" />
+                          Extract Archive
                         </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => setClaimTarget(download)}
-                          data-testid={`button-link-${download.id}`}
-                        >
-                          <Link2 className="h-4 w-4 mr-2" />
-                          Link to Game
-                        </DropdownMenuItem>
-                        {download.extraction?.state === "needed" && (
-                          <DropdownMenuItem
-                            onClick={() => handleExtract(download)}
-                            disabled={extractMutation.isPending}
-                            data-testid={`button-extract-${download.id}`}
-                          >
-                            <ArchiveRestore className="h-4 w-4 mr-2" />
-                            Extract Archive
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem
-                          onClick={() => handleRemove(download, false)}
-                          data-testid={`button-remove-${download.id}`}
-                        >
-                          <Trash2 className="h-4 w-4 mr-2" />
-                          Remove Download
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => handleRemove(download, true)}
-                          className="text-destructive"
-                          data-testid={`button-remove-files-${download.id}`}
-                        >
-                          <Trash2 className="h-4 w-4 mr-2" />
-                          Remove & Delete Files
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                      )}
+                      <DropdownMenuItem
+                        onClick={() => handleRemove(download, false)}
+                        data-testid={`button-remove-${download.id}`}
+                      >
+                        <Trash2 className="h-4 w-4 mr-2" />
+                        Remove Download
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => handleRemove(download, true)}
+                        className="text-destructive"
+                        data-testid={`button-remove-files-${download.id}`}
+                      >
+                        <Trash2 className="h-4 w-4 mr-2" />
+                        Remove & Delete Files
+                      </DropdownMenuItem>
+                    </RowMore>
                   </div>
                 </div>
               </CardHeader>

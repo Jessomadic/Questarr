@@ -1,5 +1,4 @@
 import React from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { type IconComponent } from "@/types/components";
 
 interface StatsCardProps {
@@ -13,38 +12,39 @@ interface StatsCardProps {
   };
 }
 
+/**
+ * Hi-fi KPI tile — mono uppercase label up top, oversized Space Grotesk
+ * value as the centrepiece, optional subtitle/trend below.
+ */
 export default function StatsCard({ title, value, subtitle, icon: Icon, trend }: StatsCardProps) {
+  const slug = title.toLowerCase().replace(/\s+/g, "-");
   return (
-    <Card data-testid={`card-stats-${title.toLowerCase().replace(/\s+/g, "-")}`}>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-sm font-medium">{title}</CardTitle>
-        <Icon className="h-4 w-4 text-muted-foreground" />
-      </CardHeader>
-      <CardContent>
-        <div
-          className="text-2xl font-bold"
-          data-testid={`text-stats-value-${title.toLowerCase().replace(/\s+/g, "-")}`}
-        >
-          {value}
+    <div className="hf-card hf-kpi" data-testid={`card-stats-${slug}`}>
+      <div className="k">
+        <Icon className="h-3 w-3" />
+        {title}
+      </div>
+      <div className="v" data-testid={`text-stats-value-${slug}`}>
+        {value}
+      </div>
+      {subtitle && (
+        <div className="t" data-testid={`text-stats-subtitle-${slug}`}>
+          {subtitle}
         </div>
-        {subtitle && (
-          <p
-            className="text-xs text-muted-foreground"
-            data-testid={`text-stats-subtitle-${title.toLowerCase().replace(/\s+/g, "-")}`}
+      )}
+      {trend && (
+        <div className="t">
+          <span
+            style={{
+              color: trend.value >= 0 ? "var(--hf-ok)" : "var(--hf-err)",
+            }}
           >
-            {subtitle}
-          </p>
-        )}
-        {trend && (
-          <p className="text-xs text-muted-foreground mt-1">
-            <span className={trend.value >= 0 ? "text-secondary" : "text-destructive"}>
-              {trend.value >= 0 ? "+" : ""}
-              {trend.value}
-            </span>{" "}
-            {trend.label}
-          </p>
-        )}
-      </CardContent>
-    </Card>
+            {trend.value >= 0 ? "+" : ""}
+            {trend.value}
+          </span>{" "}
+          {trend.label}
+        </div>
+      )}
+    </div>
   );
 }

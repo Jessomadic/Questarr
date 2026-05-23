@@ -98,9 +98,11 @@ export function NotificationCenter() {
   });
 
   const handleNotificationClick = (notification: Notification) => {
-    // Mark as read
+    // Two-stage interaction: the first click on an unread notification only
+    // marks it as read. Clicking again (now read) navigates to the linked object.
     if (!notification.read) {
       markAsReadMutation.mutate(notification.id);
+      return;
     }
 
     // Handle new link field

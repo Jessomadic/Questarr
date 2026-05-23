@@ -92,10 +92,9 @@ describe("SetupPage", () => {
 
     renderComponent();
 
-    // Wait for config to load and verify IGDB fields are NOT present
+    // Wait for config to load.
     await waitFor(() => {
       expect(mockApiRequest).toHaveBeenCalledWith("GET", "/api/auth/status");
-      expect(screen.queryByLabelText(/client id/i)).not.toBeInTheDocument();
     });
 
     // Fill form
@@ -105,7 +104,32 @@ describe("SetupPage", () => {
       target: { value: "password123" },
     });
 
-    // Submit
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "IGDB" })).toBeInTheDocument();
+      expect(screen.queryByLabelText(/client id/i)).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Indexers" })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Downloaders" })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Library paths", level: 2 })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Done" })).toBeInTheDocument();
+    });
+
     fireEvent.click(screen.getByRole("button", { name: /create account/i }));
 
     // Verify API call
@@ -127,6 +151,16 @@ describe("SetupPage", () => {
           json: async () => ({ hasUsers: false, igdb: { configured: false } }),
         } as Response);
       }
+      if (url === "/api/auth/setup/check-igdb") {
+        return Promise.resolve({
+          json: async () => ({ success: true, message: "Connection OK" }),
+        } as Response);
+      }
+      if (url === "/api/auth/setup") {
+        return Promise.resolve({
+          json: async () => ({ token: "fake-token", user: { id: "1", username: "admin" } }),
+        } as Response);
+      }
       return Promise.resolve({
         json: async () => ({}),
       } as Response);
@@ -134,10 +168,9 @@ describe("SetupPage", () => {
 
     renderComponent();
 
-    // Wait for config to load and verify IGDB fields ARE present
+    // Wait for config to load.
     await waitFor(() => {
       expect(mockApiRequest).toHaveBeenCalledWith("GET", "/api/auth/status");
-      expect(screen.getByLabelText(/client id/i)).toBeInTheDocument();
     });
 
     // Fill only user fields
@@ -147,8 +180,13 @@ describe("SetupPage", () => {
       target: { value: "password123" },
     });
 
-    // Submit
-    fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "IGDB" })).toBeInTheDocument();
+      expect(screen.getByLabelText(/client id/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
 
     // Should verify that API was NOT called (validation error)
     // We can check for validation error message if we want, or just that API request wasn't made
@@ -161,7 +199,33 @@ describe("SetupPage", () => {
       target: { value: "client_secret" },
     });
 
-    // Submit again
+    await waitFor(() => {
+      expect(mockApiRequest).toHaveBeenCalledWith("POST", "/api/auth/setup/check-igdb", {
+        igdbClientId: "client_id",
+        igdbClientSecret: "client_secret",
+      });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Indexers" })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Downloaders" })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Library paths", level: 2 })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Done" })).toBeInTheDocument();
+    });
+
     fireEvent.click(screen.getByRole("button", { name: /create account/i }));
 
     // Verify API call

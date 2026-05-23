@@ -44,8 +44,8 @@ describe("ViewControlsToolbar", () => {
 
   it("renders grid and list toggle buttons", () => {
     render(<ViewControlsToolbar {...defaultProps} />);
-    expect(screen.getByLabelText("Grid View")).toBeInTheDocument();
-    expect(screen.getByLabelText("List View")).toBeInTheDocument();
+    expect(screen.getByLabelText("Grid view")).toBeInTheDocument();
+    expect(screen.getByLabelText("List view")).toBeInTheDocument();
   });
 
   it("does not show density dropdown in grid mode", () => {
@@ -62,8 +62,17 @@ describe("ViewControlsToolbar", () => {
   it("calls onViewModeChange when list toggle clicked", () => {
     const onViewModeChange = vi.fn();
     render(<ViewControlsToolbar {...defaultProps} onViewModeChange={onViewModeChange} />);
-    fireEvent.click(screen.getByLabelText("List View"));
+    fireEvent.click(screen.getByLabelText("List view"));
     expect(onViewModeChange).toHaveBeenCalledWith("list");
+  });
+
+  it("calls onViewModeChange with 'grid' when the grid toggle is clicked from list mode", () => {
+    const onViewModeChange = vi.fn();
+    render(
+      <ViewControlsToolbar {...defaultProps} viewMode="list" onViewModeChange={onViewModeChange} />
+    );
+    fireEvent.click(screen.getByLabelText("Grid view"));
+    expect(onViewModeChange).toHaveBeenCalledWith("grid");
   });
 
   it("shows current density label in list mode trigger button", () => {

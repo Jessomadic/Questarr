@@ -9,6 +9,7 @@ import {
   insertGameDownloadSchema,
   updateGameStatusSchema,
   updateGameHiddenSchema,
+  updateGameMonitoredSchema,
   updateGameUserRatingSchema,
   insertIndexerSchema,
   insertDownloaderSchema,
@@ -191,6 +192,7 @@ function redactDownloaders(downloaders: Downloader[]) {
 const PUBLIC_API_ROUTES = new Set([
   "GET /auth/status",
   "POST /auth/setup",
+  "POST /auth/setup/check-igdb",
   "POST /auth/login",
   "GET /health",
   "GET /version",
@@ -231,6 +233,53 @@ async function getPublicSetupStatus() {
     igdb: {
       configured: igdbConfigured,
       source: igdbSource,
+    },
+  };
+}
+
+async function getFirstRunProviderStatus() {
+  const readEnabledIndexers =
+    typeof storage.getEnabledIndexers === "function"
+      ? storage.getEnabledIndexers()
+      : Promise.resolve([]);
+  const readEnabledDownloaders =
+    typeof storage.getEnabledDownloaders === "function"
+      ? storage.getEnabledDownloaders()
+      : Promise.resolve([]);
+
+  const [indexersResult, downloadersResult] = await Promise.allSettled([
+    readEnabledIndexers,
+    readEnabledDownloaders,
+  ]);
+
+  if (indexersResult.status === "rejected") {
+    routesLogger.warn(
+      { error: indexersResult.reason },
+      "Failed to read indexer setup status during first-run check"
+    );
+  }
+
+  if (downloadersResult.status === "rejected") {
+    routesLogger.warn(
+      { error: downloadersResult.reason },
+      "Failed to read downloader setup status during first-run check"
+    );
+  }
+
+  const indexerCount = indexersResult.status === "fulfilled" ? indexersResult.value.length : 0;
+  const downloaderCount =
+    downloadersResult.status === "fulfilled" ? downloadersResult.value.length : 0;
+
+  return {
+    indexers: {
+      configured: indexerCount > 0,
+      count: indexerCount,
+      status: indexersResult.status === "fulfilled" ? "ok" : "unknown",
+    },
+    downloaders: {
+      configured: downloaderCount > 0,
+      count: downloaderCount,
+      status: downloadersResult.status === "fulfilled" ? "ok" : "unknown",
     },
   };
 }
@@ -842,7 +891,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userCount = await storage.countUsers();
       const publicSetupStatus = await getPublicSetupStatus();
-      res.json({ hasUsers: userCount > 0, ...publicSetupStatus });
+      const firstRunProviders = userCount === 0 ? await getFirstRunProviderStatus() : undefined;
+      res.json({
+        hasUsers: userCount > 0,
+        ...publicSetupStatus,
+        ...(firstRunProviders ? { firstRunProviders } : {}),
+      });
     } catch (error) {
       routesLogger.error({ error }, "Failed to check setup status");
       res.status(500).json({ error: "Failed to check setup status" });
@@ -926,6 +980,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
         "Setup failed"
       );
       res.status(500).json({ error: "Setup failed. Please try again." });
+    }
+  });
+
+  app.post("/api/auth/setup/check-igdb", async (req, res) => {
+    try {
+      const userCount = await storage.countUsers();
+      if (userCount > 0) {
+        return res.status(403).json({ error: "Setup already completed" });
+      }
+
+      const { igdbClientId, igdbClientSecret } = req.body ?? {};
+      if (
+        typeof igdbClientId !== "string" ||
+        typeof igdbClientSecret !== "string" ||
+        igdbClientId.trim().length === 0 ||
+        igdbClientSecret.trim().length === 0
+      ) {
+        return res.status(400).json({ error: "IGDB Client ID and Client Secret are required" });
+      }
+
+      const body = new URLSearchParams({
+        client_id: igdbClientId.trim(),
+        client_secret: igdbClientSecret.trim(),
+        grant_type: "client_credentials",
+      });
+
+      const response = await fetch("https://id.twitch.tv/oauth2/token", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body,
+      });
+
+      if (!response.ok) {
+        return res.json({
+          success: false,
+          message: `IGDB rejected the credentials (${response.status})`,
+        });
+      }
+
+      res.json({ success: true, message: "Connection OK" });
+    } catch (error) {
+      routesLogger.warn({ error }, "IGDB first-run connection check failed");
+      res.json({
+        success: false,
+        message: "Unable to reach IGDB right now",
+      });
     }
   });
 
@@ -1971,6 +2073,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   );
 
+  // Toggle whether Questarr should auto-search for releases of this game
+  app.patch(
+    "/api/games/:id/monitored",
+    sensitiveEndpointLimiter,
+    sanitizeGameId,
+    validateRequest,
+    async (req: Request, res: Response) => {
+      try {
+        const { id } = req.params;
+        const { monitored } = updateGameMonitoredSchema.parse(req.body);
+
+        const updatedGame = await storage.updateGameMonitored(id, monitored);
+        if (!updatedGame) {
+          return res.status(404).json({ error: "Game not found" });
+        }
+
+        res.json(updatedGame);
+      } catch (error) {
+        if (error instanceof z.ZodError) {
+          return res.status(400).json({ error: "Invalid monitored data", details: error.errors });
+        }
+        routesLogger.error({ error }, "error updating game monitored state");
+        res.status(500).json({ error: "Failed to update game monitored state" });
+      }
+    }
+  );
+
   // Update personal user rating (0.5–10 in 0.5 increments, or null to clear)
   app.patch(
     "/api/games/:id/user-rating",
@@ -2868,13 +2997,55 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let searched = 0;
       let cached = 0;
       let skipped = 0;
+      let skippedUnreleased = 0;
+      let skippedNoXrel = 0;
       const errors: Array<{ gameId: string; title?: string; error: string }> = [];
+      const now = Date.now();
 
       for (const gameId of uniqueGameIds) {
         const game = await storage.getGame(gameId);
         if (!game || game.userId !== req.user!.id || game.hidden) {
           skipped++;
           continue;
+        }
+
+        // Skip games whose release date is still in the future. Bulk-searching
+        // unreleased games burns the indexer hourly budget for nothing.
+        if (game.releaseDate) {
+          const releaseTime = new Date(game.releaseDate).getTime();
+          if (Number.isFinite(releaseTime) && releaseTime > now) {
+            skippedUnreleased++;
+            continue;
+          }
+        }
+
+        // Skip games with no xREL PreDB entries. A released game with zero
+        // verified scene/p2p releases on xREL is overwhelmingly unlikely to
+        // turn up at a Torznab/Newznab indexer either, and the per-game
+        // indexer fan-out is expensive. We actively query xREL rather than
+        // inferring from the release date so that recently-released titles
+        // with PreDB entries still get searched.
+        try {
+          const xrelReleases = await xrelClient.searchReleases(game.title, {
+            scene: true,
+            p2p: true,
+            limit: 1,
+          });
+          if (xrelReleases.length === 0) {
+            skippedNoXrel++;
+            continue;
+          }
+        } catch (xrelError) {
+          // If xREL is unreachable / rate-limited, don't penalize the user —
+          // fall through and run the indexer search anyway.
+          routesLogger.warn(
+            {
+              gameId: game.id,
+              title: game.title,
+              error: xrelError instanceof Error ? xrelError.message : "Unknown error",
+            },
+            "xREL preflight failed during search preload, proceeding with indexer search"
+          );
         }
 
         try {
@@ -2922,6 +3093,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         searched,
         cached,
         skipped,
+        skippedUnreleased,
+        skippedNoXrel,
         failed: errors.length,
         errors,
         expiresInHours: 24,

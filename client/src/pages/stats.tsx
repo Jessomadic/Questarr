@@ -53,11 +53,13 @@ export default function StatsPage() {
     ].filter((item) => item.value > 0);
   }, [stats.statusBreakdown]);
 
+  // Status colors aligned to the hi-fi design tokens:
+  //   wanted → warn amber, owned/completed → ok green, downloading → accent orange.
   const chartColors = {
-    Wanted: "#ef4444",
-    Owned: "#3b82f6",
-    Completed: "#10b981",
-    Downloading: "#8b5cf6",
+    Wanted: "#f5b14e",
+    Owned: "#46d6a0",
+    Completed: "#7c5cff",
+    Downloading: "#ff8a3d",
   };
 
   if (isLoading) {
@@ -72,9 +74,25 @@ export default function StatsPage() {
     <div className="h-full overflow-auto p-6 space-y-8">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Statistics</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">
-            Detailed insights into your collection of {stats.totalGames} games.
+          <h1 className="hf-page-h1">Statistics</h1>
+          <p
+            className="hf-mono mt-1"
+            style={{
+              fontSize: 10.5,
+              letterSpacing: ".08em",
+              color: "var(--hf-fg-3)",
+              textTransform: "uppercase",
+            }}
+          >
+            <span style={{ color: "var(--hf-fg)" }}>{stats.totalGames}</span> games
+            <span className="mx-2 opacity-40">·</span>
+            <span style={{ color: "var(--hf-fg)" }}>{stats.completionRate}%</span> completed
+            {stats.avgRating !== "N/A" && (
+              <>
+                <span className="mx-2 opacity-40">·</span>
+                <span style={{ color: "var(--hf-fg)" }}>{stats.avgRating}</span> avg rating
+              </>
+            )}
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => setShareOpen(true)}>
@@ -121,7 +139,7 @@ export default function StatsPage() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
         <Card className="col-span-4">
           <CardHeader>
-            <CardTitle className="text-lg font-medium flex items-center gap-2">
+            <CardTitle className="hf-display text-[15px] font-semibold flex items-center gap-2">
               <BarChart3 className="w-5 h-5 text-primary" />
               Status Breakdown
             </CardTitle>
@@ -148,11 +166,15 @@ export default function StatsPage() {
                 </Pie>
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "hsl(var(--card))",
-                    borderColor: "hsl(var(--border))",
+                    backgroundColor: "var(--hf-bg-1)",
+                    borderColor: "var(--hf-bd-2)",
                     borderRadius: "8px",
+                    fontFamily: "var(--font-mono)",
+                    fontSize: "11px",
+                    color: "var(--hf-fg)",
                   }}
-                  itemStyle={{ color: "hsl(var(--foreground))" }}
+                  itemStyle={{ color: "var(--hf-fg)" }}
+                  labelStyle={{ color: "var(--hf-fg-3)" }}
                 />
                 <Legend />
               </PieChart>
@@ -162,7 +184,7 @@ export default function StatsPage() {
 
         <Card className="col-span-3">
           <CardHeader>
-            <CardTitle className="text-lg font-medium flex items-center gap-2">
+            <CardTitle className="hf-display text-[15px] font-semibold flex items-center gap-2">
               <LayoutGrid className="w-5 h-5 text-primary" />
               Quick Info
             </CardTitle>

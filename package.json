@@ -33,6 +33,9 @@
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.8",
     "@fontsource-variable/open-sans": "^5.2.7",
+    "@fontsource/ibm-plex-mono": "^5.2.7",
+    "@fontsource/ibm-plex-sans": "^5.2.8",
+    "@fontsource/space-grotesk": "^5.2.10",
     "@hookform/resolvers": "^3.10.0",
     "@jridgewell/trace-mapping": "^0.3.25",
     "@radix-ui/react-accordion": "^1.2.12",
@@ -93,7 +96,6 @@
     "lucide-react": "^0.577.0",
     "multer": "^2.1.1",
     "nanoid": "5.1.7",
-    "next-themes": "^0.4.6",
     "node-forge": "^1.4.0",
     "parse-torrent": "^11.0.19",
     "passport": "^0.7.0",

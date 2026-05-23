@@ -232,11 +232,34 @@ export default function XrelReleasesPage() {
     },
   });
 
-  const list = useMemo(() => {
+  const rawList = useMemo(() => {
     const data = releasesQuery.data;
     if (!data) return [];
     return "results" in data ? data.results : data.list;
   }, [releasesQuery.data]);
+
+  // Match-status tab (design page 10): All / Matched (IGDB) / Unmatched /
+  // Wishlist hits (matches a wanted library game).
+  const [matchTab, setMatchTab] = useState<"all" | "matched" | "unmatched" | "wishlist">("all");
+
+  const matchCounts = useMemo(() => {
+    let matched = 0;
+    let unmatched = 0;
+    let wishlist = 0;
+    for (const r of rawList) {
+      if (r.ext_info?.title) matched++;
+      else unmatched++;
+      if (r.libraryStatus === "wanted") wishlist++;
+    }
+    return { all: rawList.length, matched, unmatched, wishlist };
+  }, [rawList]);
+
+  const list = useMemo(() => {
+    if (matchTab === "matched") return rawList.filter((r) => r.ext_info?.title);
+    if (matchTab === "unmatched") return rawList.filter((r) => !r.ext_info?.title);
+    if (matchTab === "wishlist") return rawList.filter((r) => r.libraryStatus === "wanted");
+    return rawList;
+  }, [rawList, matchTab]);
 
   const pagination =
     releasesQuery.data && "pagination" in releasesQuery.data ? releasesQuery.data.pagination : null;
@@ -272,8 +295,19 @@ export default function XrelReleasesPage() {
     <div className="h-full overflow-auto p-6">
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">xREL.to Releases</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">
+          <h1 className="hf-page-h1">xREL.to releases</h1>
+          <p
+            className="hf-mono mt-1"
+            style={{
+              fontSize: 10.5,
+              letterSpacing: ".08em",
+              color: "var(--hf-fg-3)",
+              textTransform: "uppercase",
+            }}
+          >
+            PreDB · reference only · no downloads
+          </p>
+          <p className="text-muted-foreground text-sm mt-2 max-w-[760px]">
             Browse xREL.to PreDB entries for exact release names, NFO context, release dates, and
             technical metadata. xREL does not provide downloads, NZBs, torrents, or DDL links.
           </p>
@@ -292,6 +326,43 @@ export default function XrelReleasesPage() {
             <RefreshCw className={`h-4 w-4 ${releasesQuery.isFetching ? "animate-spin" : ""}`} />
           </Button>
         </div>
+      </div>
+
+      {/* Match-status tabs */}
+      <div
+        className="mb-4 flex flex-wrap items-center gap-2"
+        role="tablist"
+        aria-label="xREL match status"
+      >
+        {(
+          [
+            ["all", "All"],
+            ["matched", "Matched"],
+            ["unmatched", "Unmatched"],
+            ["wishlist", "Wishlist hits"],
+          ] as Array<["all" | "matched" | "unmatched" | "wishlist", string]>
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={matchTab === id}
+            className={`hf-chip${matchTab === id ? " active" : ""}`}
+            onClick={() => setMatchTab(id)}
+            data-testid={`chip-xrel-${id}`}
+          >
+            {label}
+            <span
+              className="num"
+              style={{
+                color:
+                  id === "wishlist" && matchCounts.wishlist > 0 ? "var(--hf-accent)" : undefined,
+              }}
+            >
+              {matchCounts[id]}
+            </span>
+          </button>
+        ))}
       </div>
 
       <Card>

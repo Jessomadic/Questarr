@@ -2,11 +2,10 @@ import { useMemo, useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, clearSearchCache, authHeaders } from "@/lib/queryClient";
 import { refreshIndexerQueries } from "@/lib/indexers-cache";
-import { asZodType, cn, compareEnabledPriorityName } from "@/lib/utils";
-import { Plus, Edit, Trash2, Check, X, Activity, RefreshCw } from "lucide-react";
+import { asZodType, compareEnabledPriorityName } from "@/lib/utils";
+import { Plus, Edit, Trash2, X, Activity, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
@@ -38,6 +37,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { insertIndexerSchema, type Indexer, type InsertIndexer } from "@shared/schema";
 import { useToast } from "@/hooks/use-toast";
 import { MultiSelect, type MultiSelectOption } from "@/components/ui/multi-select";
+import SettingsTabsHeader from "@/components/SettingsTabsHeader";
 
 function PriorityControl({
   id,
@@ -94,6 +94,351 @@ function PriorityControl({
   );
 }
 
+/**
+ * Parse a host from an indexer URL for display in the dense table.
+ * Falls back to the raw URL if parsing fails (custom protocols, etc.).
+ */
+function hostFromUrl(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * Format a "last sync" relative time string from a Date / ISO timestamp.
+ * Uses minimal units to fit the dense-table column.
+ */
+function formatRelative(value: Date | string | null | undefined): string {
+  if (!value) return "—";
+  const time = typeof value === "string" ? new Date(value).getTime() : value.getTime();
+  if (!Number.isFinite(time)) return "—";
+  const diffSec = Math.max(0, Math.floor((Date.now() - time) / 1000));
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay}d ago`;
+}
+
+/** Mask an API key for display (preserves the last 4 chars). */
+function maskKey(key: string | null | undefined): string {
+  if (!key) return "—";
+  if (key.length <= 4) return "····";
+  return `${"·".repeat(Math.min(15, key.length - 4))}${key.slice(-4)}`;
+}
+
+/** Single row in the indexers dense table. */
+function IndexerRow({
+  indexer,
+  selected,
+  onSelect,
+  onTest,
+  onToggleEnabled,
+  onEdit,
+  onDelete,
+  onPriorityChange,
+  testing,
+}: {
+  indexer: Indexer;
+  selected: boolean;
+  onSelect: () => void;
+  onTest: () => void;
+  onToggleEnabled: (enabled: boolean) => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  onPriorityChange: (priority: number) => void;
+  testing: boolean;
+}) {
+  const host = hostFromUrl(indexer.url);
+  const protocolLabel = indexer.protocol === "newznab" ? "Newznab" : "Torznab";
+  const statusTone = indexer.enabled ? "ok" : ("" as "" | "ok" | "warn" | "err");
+  const statusLabel = indexer.enabled ? "enabled" : "disabled";
+  const priorityPct = Math.max(2, Math.min(100, (indexer.priority / 50) * 100));
+  const capsCount = indexer.categories?.length ?? 0;
+  const initial = (indexer.name || "?").charAt(0).toUpperCase();
+
+  return (
+    <tr
+      className={selected ? "sel" : undefined}
+      onClick={onSelect}
+      style={{ cursor: "pointer" }}
+      data-testid={`row-indexer-${indexer.id}`}
+    >
+      <td onClick={(e) => e.stopPropagation()}>
+        <div
+          aria-hidden="true"
+          style={{
+            width: 26,
+            height: 26,
+            borderRadius: 6,
+            background: indexer.enabled
+              ? "linear-gradient(135deg, var(--hf-elev), var(--hf-elev-2))"
+              : "var(--hf-bg-2)",
+            border: "1px solid var(--hf-bd-2)",
+            display: "grid",
+            placeItems: "center",
+            fontFamily: "var(--font-display)",
+            fontWeight: 700,
+            fontSize: 12,
+            color: indexer.enabled ? "white" : "var(--hf-fg-3)",
+          }}
+        >
+          {initial}
+        </div>
+      </td>
+      <td>
+        <div style={{ fontWeight: 500, fontSize: 13 }}>{indexer.name}</div>
+        <div className="hf-mono" style={{ fontSize: 10.5, marginTop: 2, color: "var(--hf-fg-3)" }}>
+          {host}
+        </div>
+      </td>
+      <td>
+        <span className="hf-pill">{protocolLabel}</span>
+      </td>
+      <td onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2">
+          <span className={`hf-pill ${statusTone}`} data-testid={`status-indexer-${indexer.id}`}>
+            <span className="dot" />
+            {statusLabel}
+          </span>
+          <Switch
+            checked={indexer.enabled}
+            onCheckedChange={onToggleEnabled}
+            data-testid={`switch-indexer-enabled-${indexer.id}`}
+            aria-label={`Toggle ${indexer.name}`}
+          />
+        </div>
+      </td>
+      <td
+        className="hf-mono"
+        style={{ color: capsCount > 0 ? "var(--hf-fg-2)" : "var(--hf-fg-3)" }}
+      >
+        {capsCount > 0 ? `${capsCount} caps` : "—"}
+      </td>
+      <td onClick={(e) => e.stopPropagation()}>
+        <PriorityControl
+          id={indexer.id}
+          priority={indexer.priority}
+          onSave={(_id, priority) => onPriorityChange(priority)}
+        />
+        <div className="mt-1.5" style={{ width: 80 }}>
+          <div
+            style={{
+              height: 4,
+              background: "var(--hf-bg-2)",
+              borderRadius: 2,
+              overflow: "hidden",
+            }}
+          >
+            <div
+              style={{
+                width: `${priorityPct}%`,
+                height: "100%",
+                background: "var(--hf-accent)",
+              }}
+            />
+          </div>
+        </div>
+      </td>
+      <td className="hf-mono" style={{ fontSize: 11, color: "var(--hf-fg-3)" }}>
+        {formatRelative(indexer.updatedAt as unknown as Date | string)}
+      </td>
+      <td onClick={(e) => e.stopPropagation()}>
+        <div className="flex justify-end gap-1">
+          <button
+            type="button"
+            className="hf-btn sm ghost"
+            onClick={onTest}
+            disabled={testing}
+            aria-label={`Test connection for ${indexer.name}`}
+            data-testid={`button-test-indexer-${indexer.id}`}
+          >
+            <Activity className="h-3 w-3" />
+            Test
+          </button>
+          <button
+            type="button"
+            className="hf-btn sm ghost icon"
+            onClick={onEdit}
+            aria-label={`Edit ${indexer.name}`}
+            data-testid={`button-edit-indexer-${indexer.id}`}
+          >
+            <Edit className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            className="hf-btn sm ghost icon"
+            onClick={onDelete}
+            aria-label={`Delete ${indexer.name}`}
+            data-testid={`button-delete-indexer-${indexer.id}`}
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+/** Detail panel shown beneath the table when a row is selected. */
+function IndexerDetailPanel({
+  indexer,
+  onEdit,
+  onDelete,
+  onTest,
+  testing,
+  onClose,
+}: {
+  indexer: Indexer;
+  onEdit: () => void;
+  onDelete: () => void;
+  onTest: () => void;
+  testing: boolean;
+  onClose: () => void;
+}) {
+  const facts: Array<{ k: string; v: React.ReactNode }> = [
+    {
+      k: "URL",
+      v: <span className="hf-mono break-all">{indexer.url}</span>,
+    },
+    {
+      k: "API key",
+      v: (
+        <span className="hf-mono" style={{ color: "var(--hf-fg-3)" }}>
+          {maskKey(indexer.apiKey)}
+        </span>
+      ),
+    },
+    {
+      k: "Protocol",
+      v: indexer.protocol === "newznab" ? "Newznab" : "Torznab",
+    },
+    {
+      k: "Priority",
+      v: `${indexer.priority} · ${indexer.priority >= 20 ? "queried early" : indexer.priority >= 10 ? "mid pack" : "fallback"}`,
+    },
+    {
+      k: "Categories",
+      v:
+        indexer.categories && indexer.categories.length > 0 ? (
+          <span className="hf-mono" style={{ fontSize: 11.5 }}>
+            {indexer.categories.join(" · ")}
+          </span>
+        ) : (
+          <span style={{ color: "var(--hf-fg-3)" }}>—</span>
+        ),
+    },
+    {
+      k: "RSS",
+      v: indexer.rssEnabled ? (
+        <span style={{ color: "var(--hf-ok)" }}>enabled</span>
+      ) : (
+        <span style={{ color: "var(--hf-fg-3)" }}>off</span>
+      ),
+    },
+    {
+      k: "Auto search",
+      v: indexer.autoSearchEnabled ? (
+        <span style={{ color: "var(--hf-ok)" }}>enabled</span>
+      ) : (
+        <span style={{ color: "var(--hf-fg-3)" }}>off</span>
+      ),
+    },
+    {
+      k: "Last updated",
+      v: (
+        <span className="hf-mono" style={{ fontSize: 11.5 }}>
+          {formatRelative(indexer.updatedAt as unknown as Date | string)}
+        </span>
+      ),
+    },
+  ];
+
+  return (
+    <div className="hf-card" data-testid={`detail-indexer-${indexer.id}`}>
+      <div className="hf-card-h">
+        <div
+          aria-hidden="true"
+          style={{
+            width: 24,
+            height: 24,
+            borderRadius: 5,
+            background: "linear-gradient(135deg, var(--hf-elev), var(--hf-elev-2))",
+            display: "grid",
+            placeItems: "center",
+            fontFamily: "var(--font-display)",
+            fontWeight: 700,
+            fontSize: 11,
+            color: "white",
+            border: "1px solid var(--hf-bd-2)",
+          }}
+        >
+          {(indexer.name || "?").charAt(0).toUpperCase()}
+        </div>
+        <h3>{indexer.name}</h3>
+        <span
+          className={`hf-pill ${indexer.enabled ? "ok" : ""}`}
+          aria-label={indexer.enabled ? "Enabled" : "Disabled"}
+        >
+          <span className="dot" />
+          {indexer.enabled ? "enabled" : "disabled"}
+        </span>
+        <span className="hf-spacer" />
+        <button type="button" className="hf-btn sm ghost" onClick={onTest} disabled={testing}>
+          <Activity className="h-3 w-3" />
+          Test
+        </button>
+        <button type="button" className="hf-btn sm ghost" onClick={onEdit}>
+          <Edit className="h-3 w-3" />
+          Edit
+        </button>
+        <button type="button" className="hf-btn sm ghost" onClick={onDelete}>
+          <Trash2 className="h-3 w-3" />
+          Delete
+        </button>
+        <button
+          type="button"
+          className="hf-btn sm ghost icon"
+          onClick={onClose}
+          aria-label="Close detail panel"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      </div>
+      <div
+        className="p-4"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+          gap: "14px 24px",
+        }}
+      >
+        {facts.map((r) => (
+          <div key={r.k}>
+            <div
+              className="hf-mono"
+              style={{
+                fontSize: 10,
+                letterSpacing: ".1em",
+                textTransform: "uppercase",
+                marginBottom: 3,
+                color: "var(--hf-fg-3)",
+              }}
+            >
+              {r.k}
+            </div>
+            <div style={{ fontSize: 12.5, color: "var(--hf-fg)" }}>{r.v}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function IndexersPage() {
   const { toast } = useToast();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -104,6 +449,7 @@ export default function IndexersPage() {
   const [testingIndexerId, setTestingIndexerId] = useState<string | null>(null);
   const [availableCategories, setAvailableCategories] = useState<MultiSelectOption[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(false);
+  const [selectedIndexerId, setSelectedIndexerId] = useState<string | null>(null);
 
   const { data: indexers = [], isLoading } = useQuery<Indexer[]>({
     queryKey: ["/api/indexers"],
@@ -112,6 +458,11 @@ export default function IndexersPage() {
   const sortedIndexers = useMemo(() => {
     return [...indexers].sort(compareEnabledPriorityName);
   }, [indexers]);
+
+  const selectedIndexer = useMemo(
+    () => sortedIndexers.find((ix) => ix.id === selectedIndexerId) ?? null,
+    [sortedIndexers, selectedIndexerId]
+  );
 
   const syncProwlarrMutation = useMutation({
     mutationFn: async () => {
@@ -297,8 +648,16 @@ export default function IndexersPage() {
     },
   });
 
+  // When editing, the API key is never sent to the client (redacted server-side),
+  // so a blank field means "keep the existing key". Relax client validation for the
+  // key here and enforce "required" only when adding (handled in onSubmit).
+  const formSchema = useMemo(
+    () => asZodType<InsertIndexer>(insertIndexerSchema.partial({ apiKey: true })),
+    []
+  );
+
   const form = useForm<InsertIndexer>({
-    resolver: zodResolver(asZodType<InsertIndexer>(insertIndexerSchema)),
+    resolver: zodResolver(formSchema),
     defaultValues: {
       name: "",
       url: "",
@@ -312,10 +671,18 @@ export default function IndexersPage() {
   });
 
   const onSubmit = (data: InsertIndexer) => {
+    const apiKey = data.apiKey?.trim() ?? "";
     if (editingIndexer) {
-      updateMutation.mutate({ id: editingIndexer.id, data });
+      // Blank key on edit → keep the existing one by omitting it from the patch.
+      const { apiKey: _omitted, ...rest } = data;
+      const payload: Partial<InsertIndexer> = apiKey ? { ...rest, apiKey } : rest;
+      updateMutation.mutate({ id: editingIndexer.id, data: payload });
     } else {
-      addMutation.mutate(data);
+      if (!apiKey) {
+        form.setError("apiKey", { type: "manual", message: "API key is required" });
+        return;
+      }
+      addMutation.mutate({ ...data, apiKey });
     }
   };
 
@@ -403,11 +770,23 @@ export default function IndexersPage() {
 
   return (
     <div className="h-full overflow-auto p-6">
+      <SettingsTabsHeader active="indexers" />
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Indexers</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">
-            Manage Torznab and Newznab indexers for game discovery
+          <h1 className="hf-page-h1">Indexers</h1>
+          <p
+            className="hf-mono mt-1"
+            style={{
+              fontSize: 10.5,
+              letterSpacing: ".08em",
+              color: "var(--hf-fg-3)",
+              textTransform: "uppercase",
+            }}
+          >
+            Torznab · Newznab · Prowlarr
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Manage Torznab and Newznab indexers for game discovery.
           </p>
         </div>
         <div className="flex gap-2">
@@ -426,121 +805,78 @@ export default function IndexersPage() {
         </div>
       </div>
 
-      <div className="grid gap-4">
-        {sortedIndexers.length > 0 ? (
-          sortedIndexers.map((indexer: Indexer) => (
-            <Card
-              key={indexer.id}
-              className={cn(!indexer.enabled && "bg-muted/30")}
-              data-testid={`card-indexer-${indexer.id}`}
-            >
-              <CardHeader>
-                <div className="flex justify-between items-start">
-                  <div className="flex items-center space-x-3">
-                    <CardTitle
-                      className={cn("text-lg", !indexer.enabled && "text-muted-foreground")}
-                    >
-                      {indexer.name}
-                    </CardTitle>
-                    <Badge
-                      variant={indexer.protocol === "newznab" ? "secondary" : "default"}
-                      className="uppercase"
-                    >
-                      {indexer.protocol === "newznab" ? "Newznab" : "Torznab"}
-                    </Badge>
-                    <Badge
-                      variant={indexer.enabled ? "default" : "secondary"}
-                      data-testid={`status-indexer-${indexer.id}`}
-                    >
-                      {indexer.enabled ? (
-                        <>
-                          <Check className="h-3 w-3 mr-1" />
-                          Enabled
-                        </>
-                      ) : (
-                        <>
-                          <X className="h-3 w-3 mr-1" />
-                          Disabled
-                        </>
-                      )}
-                    </Badge>
-                    <PriorityControl
-                      id={indexer.id}
-                      priority={indexer.priority}
-                      onSave={(id, priority) => updatePriorityMutation.mutate({ id, priority })}
-                    />
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => testConnectionMutation.mutate({ id: indexer.id })}
-                      disabled={testingIndexerId === indexer.id}
-                      title="Test connection"
-                      aria-label={`Test connection for ${indexer.name}`}
-                      data-testid={`button-test-indexer-${indexer.id}`}
-                    >
-                      <Activity className="h-4 w-4" />
-                    </Button>
-                    <Switch
-                      checked={indexer.enabled}
-                      onCheckedChange={(enabled) =>
+      {sortedIndexers.length > 0 ? (
+        <div className="space-y-4 hf-settings-scale">
+          <div className="hf-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="hf-tbl" data-testid="table-indexers">
+                <thead>
+                  <tr>
+                    <th style={{ width: 36 }}></th>
+                    <th>Name · Host</th>
+                    <th style={{ width: 90 }}>Protocol</th>
+                    <th style={{ width: 120 }}>Status</th>
+                    <th style={{ width: 110 }}>Capabilities</th>
+                    <th style={{ width: 110 }}>Priority</th>
+                    <th style={{ width: 130 }}>Last sync</th>
+                    <th style={{ width: 130 }}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedIndexers.map((indexer: Indexer) => (
+                    <IndexerRow
+                      key={indexer.id}
+                      indexer={indexer}
+                      selected={indexer.id === selectedIndexerId}
+                      onSelect={() =>
+                        setSelectedIndexerId(indexer.id === selectedIndexerId ? null : indexer.id)
+                      }
+                      onTest={() => testConnectionMutation.mutate({ id: indexer.id })}
+                      onToggleEnabled={(enabled) =>
                         toggleEnabledMutation.mutate({ id: indexer.id, enabled })
                       }
-                      data-testid={`switch-indexer-enabled-${indexer.id}`}
+                      onEdit={() => handleEdit(indexer)}
+                      onDelete={() => deleteMutation.mutate(indexer.id)}
+                      onPriorityChange={(priority) =>
+                        updatePriorityMutation.mutate({ id: indexer.id, priority })
+                      }
+                      testing={testingIndexerId === indexer.id}
                     />
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => handleEdit(indexer)}
-                      aria-label={`Edit ${indexer.name}`}
-                      data-testid={`button-edit-indexer-${indexer.id}`}
-                    >
-                      <Edit className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => deleteMutation.mutate(indexer.id)}
-                      aria-label={`Delete ${indexer.name}`}
-                      data-testid={`button-delete-indexer-${indexer.id}`}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-                <CardDescription className={cn(!indexer.enabled && "text-muted-foreground")}>
-                  {indexer.url}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-wrap gap-2">
-                  {indexer.rssEnabled && <Badge variant="outline">RSS Enabled</Badge>}
-                  {indexer.autoSearchEnabled && <Badge variant="outline">Auto Search</Badge>}
-                  {indexer.categories && indexer.categories.length > 0 && (
-                    <Badge variant="outline">{indexer.categories.length} Categories</Badge>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))
-        ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle>No Indexers Configured</CardTitle>
-              <CardDescription>
-                Add your first Torznab indexer to start discovering games. Popular options include
-                Jackett, Prowlarr, or direct Torznab-compatible trackers.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button onClick={handleAdd} data-testid="button-add-indexer-empty">
-                Add Indexer
-              </Button>
-            </CardContent>
-          </Card>
-        )}
-      </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {selectedIndexer && (
+            <IndexerDetailPanel
+              indexer={selectedIndexer}
+              onEdit={() => handleEdit(selectedIndexer)}
+              onDelete={() => deleteMutation.mutate(selectedIndexer.id)}
+              onTest={() => testConnectionMutation.mutate({ id: selectedIndexer.id })}
+              testing={testingIndexerId === selectedIndexer.id}
+              onClose={() => setSelectedIndexerId(null)}
+            />
+          )}
+        </div>
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle className="hf-display text-[15px] font-semibold">
+              No indexers configured
+            </CardTitle>
+            <CardDescription>
+              Add your first Torznab indexer to start discovering games. Popular options include
+              Jackett, Prowlarr, or direct Torznab-compatible trackers.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button onClick={handleAdd} data-testid="button-add-indexer-empty">
+              Add Indexer
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent className="sm:max-w-md">
@@ -625,16 +961,26 @@ export default function IndexersPage() {
                 name="apiKey"
                 render={({ field }) => (
                   <FormItem>
-                    <RequiredFormLabel required>API Key</RequiredFormLabel>
+                    <RequiredFormLabel required={!editingIndexer}>API Key</RequiredFormLabel>
                     <FormControl>
                       <Input
                         type="password"
-                        placeholder="Enter API key"
-                        required
+                        placeholder={
+                          editingIndexer ? "Leave blank to keep current key" : "Enter API key"
+                        }
+                        required={!editingIndexer}
+                        autoComplete="off"
                         {...field}
+                        value={field.value ?? ""}
                         data-testid="input-indexer-apikey"
                       />
                     </FormControl>
+                    {editingIndexer && (
+                      <FormDescription>
+                        Stored key is hidden. Leave this blank to keep it, or enter a new key to
+                        replace it.
+                      </FormDescription>
+                    )}
                     <FormMessage />
                   </FormItem>
                 )}
@@ -712,7 +1058,13 @@ export default function IndexersPage() {
                     }
 
                     const formData = form.getValues();
-                    testConnectionMutation.mutate({ formData });
+                    // When editing without re-entering the key, test the saved
+                    // indexer by id (the form has no key to send).
+                    if (editingIndexer && !formData.apiKey?.trim()) {
+                      testConnectionMutation.mutate({ id: editingIndexer.id });
+                    } else {
+                      testConnectionMutation.mutate({ formData });
+                    }
                   }}
                   disabled={testingIndexerId !== null}
                   data-testid="button-test-connection-dialog"

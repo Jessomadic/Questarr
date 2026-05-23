@@ -70,6 +70,7 @@ export function mapGameToInsertGame(game: Game): InsertGame {
     source: game.source,
     status: game.status,
     hidden: game.hidden || false,
+    monitored: game.monitored ?? false,
     earlyAccess: game.earlyAccess || false,
   };
 }

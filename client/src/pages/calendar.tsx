@@ -192,14 +192,37 @@ export default function CalendarPage() {
     <div className="h-full overflow-auto p-6">
       <div className="space-y-3 mb-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Release Calendar</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">Track upcoming game releases</p>
+          <h1 className="hf-page-h1">Release calendar</h1>
+          <p
+            className="hf-mono mt-1"
+            style={{
+              fontSize: 10.5,
+              letterSpacing: ".08em",
+              color: "var(--hf-fg-3)",
+              textTransform: "uppercase",
+            }}
+          >
+            <span style={{ color: "var(--hf-fg)" }}>{wantedGames.length}</span> scheduled
+            {undatedGames.length > 0 && (
+              <>
+                <span className="mx-2 opacity-40">·</span>
+                <span style={{ color: "var(--hf-fg)" }}>{undatedGames.length}</span> TBA
+              </>
+            )}
+          </p>
         </div>
         <PageToolbar
           search={searchQuery}
           onSearchChange={setSearchQuery}
           searchPlaceholder="Filter games..."
-          filterPills={<span className="text-base font-semibold">{getTitle()}</span>}
+          filterPills={
+            <span
+              className="hf-display"
+              style={{ fontSize: 16, fontWeight: 600, color: "var(--hf-fg)" }}
+            >
+              {getTitle()}
+            </span>
+          }
           actions={
             <>
               <Button
@@ -314,20 +337,33 @@ function YearView({
         }
 
         return (
-          <div key={month} className="bg-card border rounded-lg p-4">
+          <div key={month} className="hf-card p-4">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="font-semibold">{getMonthName(month)}</h3>
+              <h3
+                className="hf-display"
+                style={{ fontSize: 14, fontWeight: 600, color: "var(--hf-fg)" }}
+              >
+                {getMonthName(month)}
+              </h3>
               {gameCount > 0 && (
-                <Badge variant="secondary" className="text-xs">
+                <span className="hf-mono" style={{ fontSize: 11, color: "var(--hf-fg-3)" }}>
                   {gameCount}
-                </Badge>
+                </span>
               )}
             </div>
             <div className="space-y-2">
               {gamesInMonth.length > 0 ? (
                 gamesInMonth.map(([date, games]) => (
                   <div key={date} className="text-sm">
-                    <div className="text-muted-foreground mb-1">
+                    <div
+                      className="hf-mono mb-1"
+                      style={{
+                        fontSize: 10,
+                        letterSpacing: ".06em",
+                        color: "var(--hf-fg-3)",
+                        textTransform: "uppercase",
+                      }}
+                    >
                       {new Date(date).toLocaleDateString(undefined, {
                         month: "short",
                         day: "numeric",
@@ -364,10 +400,19 @@ function MonthView({
   const weekDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
   return (
-    <div className="bg-card border rounded-lg p-4">
+    <div className="hf-card p-4">
       <div className="grid grid-cols-7 gap-2 mb-2">
         {weekDays.map((day) => (
-          <div key={day} className="text-center font-semibold text-sm text-muted-foreground py-2">
+          <div
+            key={day}
+            className="hf-mono text-center py-2"
+            style={{
+              fontSize: 10,
+              letterSpacing: ".1em",
+              color: "var(--hf-fg-3)",
+              textTransform: "uppercase",
+            }}
+          >
             {day}
           </div>
         ))}
@@ -383,17 +428,43 @@ function MonthView({
             <div
               key={idx}
               className={cn(
-                "min-h-[120px] border rounded-lg p-2",
-                !isCurrentMonth && "bg-muted/30",
-                isToday && "border-primary border-2"
+                "relative min-h-[120px] rounded-md p-2 transition-colors",
+                isCurrentMonth ? "bg-[var(--hf-bg-1)]" : "bg-transparent opacity-50"
               )}
+              style={{
+                border: isToday ? "1px solid var(--hf-accent-line)" : "1px solid var(--hf-bd)",
+                background: isToday
+                  ? "var(--hf-accent-soft)"
+                  : isCurrentMonth
+                    ? "var(--hf-bg-1)"
+                    : "transparent",
+              }}
             >
+              {isToday && (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-0 top-2 bottom-2"
+                  style={{
+                    width: 2,
+                    background: "var(--hf-accent)",
+                    borderRadius: "0 2px 2px 0",
+                  }}
+                />
+              )}
               <div
                 className={cn(
-                  "text-sm font-medium mb-2",
-                  !isCurrentMonth && "text-muted-foreground",
-                  isToday && "text-primary font-bold"
+                  "hf-mono text-right mb-2",
+                  !isCurrentMonth && "text-muted-foreground"
                 )}
+                style={{
+                  fontSize: 11,
+                  color: isToday
+                    ? "var(--hf-accent)"
+                    : isCurrentMonth
+                      ? "var(--hf-fg)"
+                      : "var(--hf-fg-3)",
+                  fontWeight: isToday ? 600 : 500,
+                }}
               >
                 {day.getDate()}
               </div>
@@ -422,7 +493,7 @@ function WeekView({
   const weekDays = getWeekDays(new Date(currentDate));
 
   return (
-    <div className="bg-card border rounded-lg p-4">
+    <div className="hf-card p-4">
       <div className="grid grid-cols-7 gap-4">
         {weekDays.map((day, idx) => {
           const dateKey = formatDate(day);
@@ -433,15 +504,49 @@ function WeekView({
           return (
             <div
               key={idx}
-              className={cn("border rounded-lg p-3", isToday && "border-primary border-2")}
+              className="relative rounded-md p-3"
+              style={{
+                border: isToday ? "1px solid var(--hf-accent-line)" : "1px solid var(--hf-bd)",
+                background: isToday ? "var(--hf-accent-soft)" : "var(--hf-bg-1)",
+              }}
             >
+              {isToday && (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-0 top-3 bottom-3"
+                  style={{
+                    width: 2,
+                    background: "var(--hf-accent)",
+                    borderRadius: "0 2px 2px 0",
+                  }}
+                />
+              )}
               <div className="text-center mb-3">
-                <div className={cn("font-semibold", isToday && "text-primary")}>{dayName}</div>
-                <div className={cn("text-2xl font-bold", isToday && "text-primary")}>
+                <div
+                  className="hf-mono"
+                  style={{
+                    fontSize: 10,
+                    letterSpacing: ".1em",
+                    color: isToday ? "var(--hf-accent)" : "var(--hf-fg-3)",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  {dayName}
+                </div>
+                <div
+                  className="hf-display"
+                  style={{
+                    fontSize: 28,
+                    fontWeight: 600,
+                    lineHeight: 1.1,
+                    letterSpacing: "-.01em",
+                    color: isToday ? "var(--hf-accent)" : "var(--hf-fg)",
+                  }}
+                >
                   {day.getDate()}
                 </div>
-                <div className="text-xs text-muted-foreground">
-                  {day.toLocaleDateString(undefined, { month: "short" })}
+                <div className="hf-mono" style={{ fontSize: 10, color: "var(--hf-fg-3)" }}>
+                  {day.toLocaleDateString(undefined, { month: "short" }).toUpperCase()}
                 </div>
               </div>
               <div className="space-y-2">
@@ -511,17 +616,32 @@ function GameBadge({
             type="button"
             onClick={onClick}
             className={cn(
-              "flex items-center gap-1 p-1 rounded hover:opacity-80 transition-opacity w-full text-left",
-              isDelayed ? "bg-destructive/20 border border-destructive/30" : "bg-muted"
+              "relative flex items-center gap-1.5 py-1 pl-2 pr-1.5 rounded transition-colors w-full text-left overflow-hidden",
+              "hover:bg-[var(--hf-bg-2)]"
             )}
+            style={{
+              background: isDelayed ? "var(--hf-err-soft)" : "var(--hf-accent-soft)",
+            }}
           >
+            <span
+              aria-hidden="true"
+              className="absolute left-0 top-1 bottom-1"
+              style={{
+                width: 2,
+                background: isDelayed ? "var(--hf-err)" : "var(--hf-accent)",
+                borderRadius: "0 2px 2px 0",
+              }}
+            />
             <img
               src={game.coverUrl || "/placeholder-game-cover.jpg"}
-              alt={game.title}
-              className="w-6 h-6 rounded object-cover"
+              alt=""
+              className="w-5 h-5 rounded object-cover flex-shrink-0"
             />
             <span
-              className={cn("text-xs truncate flex-1", isDelayed && "text-destructive font-medium")}
+              className={cn(
+                "text-[11px] truncate flex-1",
+                isDelayed ? "text-[var(--hf-err)] font-medium" : "text-[var(--hf-fg)]"
+              )}
             >
               {game.title}
               {isDelayed && " (Delayed)"}
@@ -565,29 +685,43 @@ function GameBadge({
         <button
           type="button"
           onClick={onClick}
-          className={cn(
-            "flex items-center gap-2 p-2 rounded hover:opacity-80 transition-all w-full text-left",
-            isDelayed ? "bg-destructive/10 border border-destructive/20" : "bg-muted"
-          )}
+          className="relative flex items-center gap-2 p-2 pl-3 rounded transition-colors w-full text-left overflow-hidden hover:bg-[var(--hf-bg-2)]"
+          style={{
+            background: isDelayed ? "var(--hf-err-soft)" : "var(--hf-accent-soft)",
+          }}
         >
+          <span
+            aria-hidden="true"
+            className="absolute left-0 top-2 bottom-2"
+            style={{
+              width: 2,
+              background: isDelayed ? "var(--hf-err)" : "var(--hf-accent)",
+              borderRadius: "0 2px 2px 0",
+            }}
+          />
           <img
             src={game.coverUrl || "/placeholder-game-cover.jpg"}
-            alt={game.title}
-            className="w-12 h-12 rounded object-cover flex-shrink-0"
+            alt=""
+            className="w-10 h-10 rounded object-cover flex-shrink-0"
+            style={{ boxShadow: "0 1px 0 rgba(255,255,255,.06)" }}
           />
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1">
-              <p className={cn("text-sm font-medium truncate", isDelayed && "text-destructive")}>
+              <p
+                className={cn(
+                  "text-sm font-medium truncate",
+                  isDelayed ? "text-[var(--hf-err)]" : "text-[var(--hf-fg)]"
+                )}
+              >
                 {game.title}
               </p>
-              {isDelayed && (
-                <Badge variant="destructive" className="text-xs h-4 px-1">
-                  Delayed
-                </Badge>
-              )}
+              {isDelayed && <span className="hf-pill err">Delayed</span>}
             </div>
             {!hideDate && (
-              <p className="text-xs text-muted-foreground">
+              <p
+                className="hf-mono"
+                style={{ fontSize: 10, color: "var(--hf-fg-3)", letterSpacing: ".04em" }}
+              >
                 {game.releaseDate &&
                   new Date(game.releaseDate).toLocaleDateString(undefined, {
                     month: "short",

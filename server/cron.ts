@@ -864,6 +864,7 @@ async function addNewSteamWishlistGames(
       screenshots: formatted.screenshots as string[],
       source: "steam",
       hidden: false,
+      monitored: false,
     });
     addedGames.push({
       title: formatted.title as string,

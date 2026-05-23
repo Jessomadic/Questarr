@@ -903,7 +903,10 @@ describe("GameDownloadDialog (updates mode)", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Download Updates — Test Game/)).toBeInTheDocument();
+      // Hi-fi header splits the eyebrow ("Download · updates") from the title
+      // ("Test Game") so the legacy en-dash composite form no longer matches.
+      expect(screen.getByText("Download · updates")).toBeInTheDocument();
+      expect(screen.getByText("Test Game")).toBeInTheDocument();
     });
     await waitFor(() => {
       const sentence = screen.getByText(/Releases from your installed group/);

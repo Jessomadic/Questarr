@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { ApiError, apiRequest } from "@/lib/queryClient";
+import SystemTabsHeader from "@/components/SystemTabsHeader";
 
 type UpdateChannel = "stable" | "prerelease";
 
@@ -238,18 +239,30 @@ export default function SystemStatusPage() {
 
   return (
     <div className="h-full overflow-auto p-4 md:p-6 space-y-4">
+      <SystemTabsHeader active="status" />
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-muted-foreground" />
-            <h2 className="text-lg font-semibold tracking-normal">System Status</h2>
+            <h1 className="hf-page-h1">System status</h1>
             {data?.supported === false ? (
-              <Badge variant="outline">Unsupported</Badge>
+              <span className="hf-pill warn">Unsupported</span>
             ) : (
-              <Badge variant="secondary">Windows updater</Badge>
+              <span className="hf-pill">Windows updater</span>
             )}
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p
+            className="hf-mono mt-1"
+            style={{
+              fontSize: 10.5,
+              letterSpacing: ".08em",
+              color: "var(--hf-fg-3)",
+              textTransform: "uppercase",
+            }}
+          >
+            Release channel · installer · updater
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">
             Check Questarr releases, download the Windows installer, and run silent upgrades.
           </p>
         </div>
@@ -303,7 +316,7 @@ export default function SystemStatusPage() {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Card className="rounded-md">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Runtime</CardTitle>
+            <CardTitle className="hf-display text-[14px] font-semibold">Runtime</CardTitle>
           </CardHeader>
           <CardContent className="p-0">
             <Table>
@@ -353,7 +366,7 @@ export default function SystemStatusPage() {
 
         <Card className="rounded-md">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Health</CardTitle>
+            <CardTitle className="hf-display text-[14px] font-semibold">Health</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             {(systemHealth?.checks ?? []).map((check) => (
@@ -375,7 +388,7 @@ export default function SystemStatusPage() {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Card className="rounded-md">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Release Channel</CardTitle>
+            <CardTitle className="hf-display text-[14px] font-semibold">Release Channel</CardTitle>
           </CardHeader>
           <CardContent className="p-0">
             <Table>
@@ -443,7 +456,7 @@ export default function SystemStatusPage() {
 
         <Card className="rounded-md">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Updater Actions</CardTitle>
+            <CardTitle className="hf-display text-[14px] font-semibold">Updater Actions</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <Button

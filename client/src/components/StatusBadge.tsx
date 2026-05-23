@@ -1,37 +1,40 @@
 import React from "react";
-import { Badge } from "@/components/ui/badge";
 
 export type GameStatus = string;
 
 interface StatusBadgeProps {
   status: GameStatus;
+  /** Larger size for hero/details surfaces. */
+  size?: "default" | "lg";
 }
 
-const statusConfig = {
-  wanted: { label: "Wanted", variant: "destructive" as const, className: "" },
-  owned: { label: "Owned", variant: "secondary" as const, className: "" },
-  completed: { label: "Completed", variant: "default" as const, className: "" },
-  downloading: {
-    label: "Downloading",
-    variant: "secondary" as const,
-    className: "bg-purple-600 hover:bg-purple-700 text-white",
-  },
+type StatusKey = "wanted" | "owned" | "completed" | "downloading";
+
+const statusConfig: Record<StatusKey, { label: string; tone: "ok" | "warn" | "dl" | "neutral" }> = {
+  wanted: { label: "Wanted", tone: "warn" },
+  owned: { label: "Owned", tone: "ok" },
+  completed: { label: "Completed", tone: "ok" },
+  downloading: { label: "Downloading", tone: "dl" },
 };
 
-export default function StatusBadge({ status }: StatusBadgeProps) {
-  const config = statusConfig[status as keyof typeof statusConfig] || {
-    label: status,
-    variant: "secondary" as const,
-    className: "",
-  };
+export default function StatusBadge({ status, size = "default" }: Readonly<StatusBadgeProps>) {
+  const config = statusConfig[status as StatusKey] ?? { label: status, tone: "neutral" as const };
+  const toneClass =
+    config.tone === "ok"
+      ? "ok"
+      : config.tone === "warn"
+        ? "warn"
+        : config.tone === "dl"
+          ? "dl"
+          : "";
 
   return (
-    <Badge
-      variant={config.variant}
+    <span
       data-testid={`badge-status-${status}`}
-      className={`text-xs ${config.className || ""}`}
+      className={`hf-pill ${toneClass}${size === "lg" ? " lg" : ""}`}
     >
+      <span className="dot" />
       {config.label}
-    </Badge>
+    </span>
   );
 }
